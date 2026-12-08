@@ -5,6 +5,7 @@ export function JarvisView() {
   const jarvisLog = useLifeOs((s) => s.jarvisLog);
   const askJarvis = useLifeOs((s) => s.askJarvis);
   const bootstrapJarvis = useLifeOs((s) => s.bootstrapJarvis);
+  const uiMode = useLifeOs((s) => s.uiMode);
   const [text, setText] = useState("");
 
   useEffect(() => {
@@ -13,11 +14,11 @@ export function JarvisView() {
 
   return (
     <section className="panel">
-      <div className="section-label">Jarvis</div>
-      <h2>Ассистент на связи</h2>
+      <div className="section-label">Jarvis · агент в приложении</div>
+      <h2>Может менять интерфейс</h2>
       <p className="sub">
-        Утренний бриф, Китай, награды, план дня. Пока на правилах системы — без
-        облачного ключа. Можно спросить: «Китай», «награда», «работа», «план».
+        Текущий режим UI: <strong>{uiMode}</strong>. Скажи «сон», «работа»,
+        «жизнь», «награда», «финансы» или «сброс».
       </p>
 
       <div className="jarvis-log">
@@ -40,7 +41,7 @@ export function JarvisView() {
         <input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Спроси Jarvis…"
+          placeholder="Скажи Jarvis…"
         />
         <button className="btn primary" type="submit">
           Send
@@ -48,7 +49,7 @@ export function JarvisView() {
       </form>
 
       <div className="btn-row">
-        {["Китай", "Награда", "Работа", "План на сегодня"].map((q) => (
+        {["Сон", "Работа", "Жизнь", "Награда", "Финансы", "Сброс"].map((q) => (
           <button
             key={q}
             type="button"

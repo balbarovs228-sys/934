@@ -1,14 +1,15 @@
 import { useEffect } from "react";
 import "./App.css";
 import { useLifeOs } from "./store";
-import { RaidView } from "./views/RaidView";
+import { HomeView } from "./views/HomeView";
 import { WorkView } from "./views/WorkView";
 import { LifeView } from "./views/LifeView";
 import { JarvisView } from "./views/JarvisView";
+import { ExpenseSheet } from "./components/ExpenseSheet";
 import type { TabId } from "./types";
 
 const tabs: { id: TabId; label: string }[] = [
-  { id: "raid", label: "Рейд" },
+  { id: "home", label: "Аналитика" },
   { id: "work", label: "Работа" },
   { id: "life", label: "Жизнь" },
   { id: "jarvis", label: "Jarvis" },
@@ -19,53 +20,54 @@ export default function App() {
   const setTab = useLifeOs((s) => s.setTab);
   const level = useLifeOs((s) => s.level);
   const xp = useLifeOs((s) => s.xp);
-  const campaign = useLifeOs((s) => s.campaign);
-  const ensureDays = useLifeOs((s) => s.ensureDays);
+  const uiMode = useLifeOs((s) => s.uiMode);
+  const balance = useLifeOs((s) => s.organism.balanceRub);
   const bootstrapJarvis = useLifeOs((s) => s.bootstrapJarvis);
+  const refreshOffers = useLifeOs((s) => s.refreshOffers);
   const resetDemo = useLifeOs((s) => s.resetDemo);
-  const sampleData = useLifeOs((s) => s.sampleData);
 
   useEffect(() => {
-    ensureDays();
     bootstrapJarvis();
-  }, [ensureDays, bootstrapJarvis]);
+    refreshOffers();
+  }, [bootstrapJarvis, refreshOffers]);
 
   return (
-    <div className="shell">
+    <div className={`shell mode-${uiMode}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="eyebrow">Personal operating system</div>
-          <h1>Life OS</h1>
+          <div className="eyebrow">Life OS</div>
+          <h1>Три блока жизни</h1>
           <p>
-            Три блока жизни, награда временем и вещами, кампания «Китай», Jarvis
-            на связи.
+            Аналитика без игровой нагрузки · серьёзная смена · игровая жизнь с
+            наградами. Jarvis меняет интерфейс.
           </p>
         </div>
         <div className="meta">
           <span className="pill good">LVL {level}</span>
           <span className="pill">XP {xp}/100</span>
           <span className="pill warn">
-            Фонд {campaign.currentRub.toLocaleString("ru-RU")} ₽
+            {balance.toLocaleString("ru-RU")} ₽
           </span>
-          {sampleData && <span className="pill">sample data</span>}
+          <span className="pill">UI · {uiMode}</span>
         </div>
       </header>
 
-      {tab === "raid" && <RaidView />}
+      {tab === "home" && <HomeView />}
       {tab === "work" && <WorkView />}
       {tab === "life" && <LifeView />}
       {tab === "jarvis" && <JarvisView />}
 
-      <div className="btn-row" style={{ marginTop: 18 }}>
+      <div className="btn-row">
         <button className="btn secondary" onClick={resetDemo}>
-          Сбросить демо-данные
+          Сбросить демо
         </button>
       </div>
 
-      <nav className="nav" aria-label="Разделы Life OS">
+      <nav className="nav" aria-label="Разделы">
         {tabs.map((t) => (
           <button
             key={t.id}
+            data-tab={t.id}
             className={tab === t.id ? "active" : ""}
             onClick={() => setTab(t.id)}
           >
@@ -73,6 +75,8 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      <ExpenseSheet />
     </div>
   );
 }

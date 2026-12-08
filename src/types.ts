@@ -1,62 +1,113 @@
-export type TabId = "raid" | "work" | "life" | "jarvis";
+export type TabId = "home" | "work" | "life" | "jarvis";
 
-export type RewardKind = "time" | "item";
+/** Jarvis can reshape the UI while talking */
+export type UiMode =
+  | "default"
+  | "focus-sleep"
+  | "focus-work"
+  | "focus-life"
+  | "focus-reward"
+  | "focus-finance";
 
-export interface DayStats {
-  date: string;
-  phoneMinutes: number;
-  pushups: number;
-  pagesRead: number;
-  codingMinutes: number;
-  fundDeposit: number;
-  claimed: boolean;
-  unlockedRewardIds: string[];
+export type ExpenseCategory =
+  | "еда"
+  | "транспорт"
+  | "себе"
+  | "дом"
+  | "здоровье"
+  | "другое";
+
+export interface Expense {
+  id: string;
+  at: string;
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+  planned?: boolean;
 }
 
-export interface RewardDef {
+export interface OrganismSnapshot {
+  date: string;
+  sleepHours: number;
+  /** target always 8 for progress bar */
+  sleepTarget: number;
+  balanceRub: number;
+  workSummary: {
+    orders: number;
+    revenue: number;
+    assembled: number;
+  };
+  xpClaimed: boolean;
+}
+
+export interface ShiftAnalytics {
+  updatedAt: string;
+  sample: boolean;
+  today: {
+    orders: number;
+    assembled: number;
+    shipments: number;
+    revenue: number;
+    avgAssembleMin: number;
+    overdue: number;
+  };
+  funnel: { label: string; value: number; tone: "warn" | "work" | "ok" | "done" }[];
+  hourly: { hour: string; orders: number; assembled: number }[];
+  topSku: { name: string; qty: number; share: number }[];
+}
+
+export interface Quest {
   id: string;
-  kind: RewardKind;
+  title: string;
+  goal: string;
+  kind: "cigarettes" | "custom";
+  /** current cigarettes today for smoking quest */
+  value: number;
+  targetMax: number;
+  hp: number;
+  hpMax: number;
+}
+
+export interface RewardOffer {
+  id: string;
   title: string;
   detail: string;
-  /** Minutes of guilt-free time, for kind=time */
-  minutes?: number;
-  /** Price milestone for kind=item */
-  priceRub?: number;
-  /** Fund progress needed to unlock item */
-  fundRequired?: number;
-  /** Daily rule keys for time rewards */
-  daily?: {
-    minPushups?: number;
-    minPages?: number;
-    maxPhoneMinutes?: number;
-    minCodingMinutes?: number;
-    requireFundHit?: boolean;
-  };
+  source: "system" | "friday" | "quest";
+  costRub?: number;
+  /** why system picked it */
+  reason: string;
 }
 
-export interface ChinaCampaign {
+export interface ExerciseStats {
+  pushups: number;
+  steps: number;
+  workoutsThisWeek: number;
+}
+
+export interface Recipe {
+  id: string;
   title: string;
-  targetRub: number;
-  currentRub: number;
-  deadline: string;
-}
-
-export interface WorkSnapshot {
-  focus: string;
-  openTasks: string[];
-  codingMinutesYesterday: number;
-  meetingsMinutes: number;
+  minutes: number;
+  ingredients: string[];
+  steps: string[];
 }
 
 export interface AppState {
   playerName: string;
   level: number;
   xp: number;
-  campaign: ChinaCampaign;
-  rewards: RewardDef[];
-  days: Record<string, DayStats>;
-  work: WorkSnapshot;
-  strategyNotes: string[];
+  organism: OrganismSnapshot;
+  shift: ShiftAnalytics;
+  expenses: Expense[];
+  plannedExpenses: Expense[];
+  quests: Quest[];
+  rewardOffers: RewardOffer[];
+  claimedRewardIds: string[];
+  fridayBudgetRub: number;
+  fridayClaimedThisWeek: boolean;
+  exercises: ExerciseStats;
+  recipes: Recipe[];
   jarvisLog: { at: string; role: "jarvis" | "you"; text: string }[];
-  purchasedItemIds: string[];
+  uiMode: UiMode;
+  sampleData: boolean;
 }

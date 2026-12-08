@@ -1,182 +1,213 @@
 import { useState } from "react";
 import { useLifeOs } from "../store";
-import { daysUntil } from "../lib/dates";
-import { bossHpPercent, damagePercent, evaluateItemRewards } from "../lib/rules";
 
 export function LifeView() {
-  const campaign = useLifeOs((s) => s.campaign);
-  const strategyNotes = useLifeOs((s) => s.strategyNotes);
-  const rewards = useLifeOs((s) => s.rewards);
-  const purchasedItemIds = useLifeOs((s) => s.purchasedItemIds);
-  const addFund = useLifeOs((s) => s.addFund);
-  const buyItem = useLifeOs((s) => s.buyItem);
-  const logTodayHit = useLifeOs((s) => s.logTodayHit);
-  const todayPushups = useLifeOs((s) => {
-    const keys = Object.keys(s.days).sort();
-    return s.days[keys[keys.length - 1]]?.pushups ?? 0;
-  });
-  const todayPages = useLifeOs((s) => {
-    const keys = Object.keys(s.days).sort();
-    return s.days[keys[keys.length - 1]]?.pagesRead ?? 0;
-  });
+  const expenses = useLifeOs((s) => s.expenses);
+  const planned = useLifeOs((s) => s.plannedExpenses);
+  const balance = useLifeOs((s) => s.organism.balanceRub);
+  const quests = useLifeOs((s) => s.quests);
+  const exercises = useLifeOs((s) => s.exercises);
+  const recipes = useLifeOs((s) => s.recipes);
+  const claimed = useLifeOs((s) => s.claimedRewardIds);
+  const offers = useLifeOs((s) => s.rewardOffers);
+  const bumpCigarettes = useLifeOs((s) => s.bumpCigarettes);
+  const setExercise = useLifeOs((s) => s.setExercise);
+  const openExpenseSheet = useLifeOs((s) => s.openExpenseSheet);
+  const claimReward = useLifeOs((s) => s.claimReward);
+  const uiMode = useLifeOs((s) => s.uiMode);
 
-  const [amount, setAmount] = useState(1500);
   const [flash, setFlash] = useState<string | null>(null);
 
-  const dmg = damagePercent(campaign.currentRub, campaign.targetRub);
-  const hp = bossHpPercent(campaign.currentRub, campaign.targetRub);
-  const left = daysUntil(campaign.deadline);
-  const weeklyNeed = Math.ceil(
-    Math.max(0, campaign.targetRub - campaign.currentRub) / Math.max(1, left / 7),
-  );
-  const itemUnlocked = evaluateItemRewards(campaign.currentRub, rewards);
+  const smoke = quests.find((q) => q.kind === "cigarettes");
+  const showFinance =
+    uiMode === "default" || uiMode === "focus-finance" || uiMode === "focus-life";
+  const showReward =
+    uiMode === "default" || uiMode === "focus-reward" || uiMode === "focus-life";
 
   return (
-    <div className="grid-main">
-      <section className="panel">
-        <div className="section-label">Блок 03 · жизнь</div>
-        <h2>Босс: {campaign.title}</h2>
-        <p className="sub">
-          Стратегия до августа. Деньги в фонд = прямой урон. Осталось {left} дн.
-        </p>
+    <div className="split">
+      <div className="banner">
+        Игровой блок: HP квестов, награды, кошелёк. Быстрый расход — как
+        уведомление на телефоне.
+      </div>
 
-        <div className="hp">
-          <div className="hp-top">
-            <span>
-              {campaign.currentRub.toLocaleString("ru-RU")} /{" "}
-              {campaign.targetRub.toLocaleString("ru-RU")} ₽
-            </span>
-            <strong>
-              {dmg}% · HP {hp}%
-            </strong>
-          </div>
-          <div className="hp-track">
-            <div className="hp-fill" style={{ width: `${hp}%` }} />
-          </div>
-        </div>
-
-        <div className="stats" style={{ marginTop: 14 }}>
-          <div className="stat">
-            <div className="k">Дедлайн</div>
-            <div className="v">август</div>
-            <div className="h">{campaign.deadline}</div>
-          </div>
-          <div className="stat">
-            <div className="k">Темп</div>
-            <div className="v">~{weeklyNeed.toLocaleString("ru-RU")} ₽</div>
-            <div className="h">в неделю</div>
-          </div>
-          <div className="stat">
-            <div className="k">До цели</div>
-            <div className="v">
-              {Math.max(0, campaign.targetRub - campaign.currentRub).toLocaleString(
-                "ru-RU",
-              )}{" "}
-              ₽
+      {smoke && (
+        <section className="panel play">
+          <div className="section-label">Квест · зависимость</div>
+          <h2>{smoke.title}</h2>
+          <p className="sub">{smoke.goal}</p>
+          <div className="hp-wrap">
+            <div className="hp-top">
+              <span>HP квеста</span>
+              <strong>
+                {smoke.hp} / {smoke.hpMax}
+              </strong>
             </div>
-            <div className="h">остаток</div>
+            <div className="hp-track">
+              <div
+                className="hp-fill"
+                style={{ width: `${(smoke.hp / smoke.hpMax) * 100}%` }}
+              />
+            </div>
           </div>
-        </div>
-
-        <div className="fields" style={{ marginTop: 16 }}>
-          <div className="field">
-            <label>Перевод в фонд, ₽</label>
-            <input
-              type="number"
-              min={0}
-              value={amount}
-              onChange={(e) => setAmount(Number(e.target.value) || 0)}
-            />
-          </div>
-        </div>
-        <div className="btn-row">
-          <button
-            className="btn primary"
-            onClick={() => {
-              addFund(amount);
-              setFlash(`Урон боссу: −${amount.toLocaleString("ru-RU")} ₽ в фонд`);
-            }}
-          >
-            Нанести урон фондом
-          </button>
-        </div>
-        {flash && <div className="flash">{flash}</div>}
-      </section>
-
-      <div className="split">
-        <section className="panel">
-          <div className="section-label">Стратегия</div>
-          <h2>Длинная форма</h2>
-          <div className="note-list" style={{ marginTop: 12 }}>
-            {strategyNotes.map((n) => (
-              <div className="note" key={n}>
-                {n}
-              </div>
-            ))}
+          <div className="counter">
+            <button
+              className="btn secondary"
+              onClick={() => bumpCigarettes(-1)}
+            >
+              −
+            </button>
+            <div className="n">{smoke.value}</div>
+            <button
+              className="btn danger-soft"
+              onClick={() => bumpCigarettes(1)}
+            >
+              +
+            </button>
+            <span className="sub" style={{ margin: 0 }}>
+              сигарет сегодня · лимит {smoke.targetMax}
+            </span>
           </div>
         </section>
+      )}
 
-        <section className="panel">
-          <div className="section-label">Жизненные удары сегодня</div>
-          <div className="fields">
-            <div className="field">
-              <label>Отжимания</label>
-              <input
-                type="number"
-                min={0}
-                value={todayPushups}
-                onChange={(e) =>
-                  logTodayHit("pushups", Number(e.target.value) || 0)
-                }
-              />
-            </div>
-            <div className="field">
-              <label>Страницы</label>
-              <input
-                type="number"
-                min={0}
-                value={todayPages}
-                onChange={(e) =>
-                  logTodayHit("pagesRead", Number(e.target.value) || 0)
-                }
-              />
-            </div>
+      {showReward && (
+        <section className="panel play">
+          <div className="section-label">Награды · формирует система</div>
+          <h2>Выбери лут</h2>
+          <p className="sub">
+            Варианты из прогресса, цели и состояния. Пятница — отдельный бюджет
+            5 000 ₽.
+          </p>
+          <div className="list">
+            {offers.map((o) => {
+              const taken = claimed.includes(o.id);
+              return (
+                <div className="reward-card" key={o.id}>
+                  <div style={{ fontWeight: 700 }}>{o.title}</div>
+                  <div className="sub" style={{ marginBottom: 0 }}>
+                    {o.detail}
+                  </div>
+                  <div className="reason">{o.reason}</div>
+                  <div className="btn-row">
+                    <button
+                      className="btn play"
+                      disabled={taken}
+                      onClick={() => setFlash(claimReward(o.id).message)}
+                    >
+                      {taken ? "Забрано" : "Забрать"}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
+          {flash && <div className="flash">{flash}</div>}
+        </section>
+      )}
 
-          <div className="section-label" style={{ marginTop: 18 }}>
-            Item unlocks
-          </div>
-          <div className="reward-list">
-            {rewards
-              .filter((r) => r.kind === "item")
-              .map((r) => {
-                const open = itemUnlocked.includes(r.id);
-                const bought = purchasedItemIds.includes(r.id);
-                return (
-                  <div
-                    key={r.id}
-                    className={`reward ${open || bought ? "unlocked" : "locked"}`}
-                  >
-                    <div className="title">{r.title}</div>
-                    <div className="detail">{r.detail}</div>
-                    <div className="btn-row">
-                      <button
-                        className="btn ghost"
-                        disabled={!open || bought}
-                        onClick={() => {
-                          const res = buyItem(r.id);
-                          setFlash(res.message);
-                        }}
-                      >
-                        {bought ? "В инвентаре" : open ? "Unlock" : "Ещё рано"}
-                      </button>
+      {showFinance && (
+        <div className="grid-2">
+          <section className="panel play">
+            <div className="section-label">Финансы</div>
+            <h2>Кошелёк</h2>
+            <p className="sub">
+              Баланс {balance.toLocaleString("ru-RU")} ₽
+            </p>
+            <div className="btn-row">
+              <button className="btn play" onClick={openExpenseSheet}>
+                + расход (шторка телефона)
+              </button>
+            </div>
+            <div className="section-label" style={{ marginTop: 16 }}>
+              Траты
+            </div>
+            <div className="list">
+              {expenses.slice(0, 6).map((e) => (
+                <div className="row-card" key={e.id}>
+                  <div>
+                    <div>{e.title}</div>
+                    <div className="sub" style={{ margin: 0 }}>
+                      {e.category}
                     </div>
                   </div>
-                );
-              })}
+                  <strong>−{e.amount.toLocaleString("ru-RU")} ₽</strong>
+                </div>
+              ))}
+            </div>
+            <div className="section-label" style={{ marginTop: 16 }}>
+              Планируемые
+            </div>
+            <div className="list">
+              {planned.map((e) => (
+                <div className="row-card" key={e.id}>
+                  <div>{e.title}</div>
+                  <strong>{e.amount.toLocaleString("ru-RU")} ₽</strong>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <div className="split">
+            <section className="panel play">
+              <div className="section-label">Спорт</div>
+              <h2>Прогресс тела</h2>
+              <div className="fields" style={{ marginTop: 8 }}>
+                <div className="field">
+                  <label>Отжимания</label>
+                  <input
+                    type="number"
+                    value={exercises.pushups}
+                    onChange={(e) =>
+                      setExercise("pushups", Number(e.target.value) || 0)
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Шаги</label>
+                  <input
+                    type="number"
+                    value={exercises.steps}
+                    onChange={(e) =>
+                      setExercise("steps", Number(e.target.value) || 0)
+                    }
+                  />
+                </div>
+                <div className="field">
+                  <label>Тренировки / нед</label>
+                  <input
+                    type="number"
+                    value={exercises.workoutsThisWeek}
+                    onChange={(e) =>
+                      setExercise(
+                        "workoutsThisWeek",
+                        Number(e.target.value) || 0,
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="panel play">
+              <div className="section-label">Рецепты</div>
+              <h2>Блюда</h2>
+              <div className="list" style={{ marginTop: 8 }}>
+                {recipes.map((r) => (
+                  <div className="row-card" key={r.id} style={{ display: "block" }}>
+                    <div style={{ fontWeight: 700 }}>
+                      {r.title} · {r.minutes} мин
+                    </div>
+                    <div className="sub" style={{ marginBottom: 0 }}>
+                      {r.ingredients.join(", ")}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
+        </div>
+      )}
     </div>
   );
 }

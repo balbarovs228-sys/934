@@ -1,64 +1,93 @@
-import type { AppState, DayStats, RewardDef } from "../types";
-import { bossHpPercent, damagePercent } from "./rules";
-import { daysUntil, formatMinutes } from "./dates";
+import type { AppState, UiMode } from "../types";
 
-export function morningBrief(
-  state: AppState,
-  yesterday: DayStats,
-  unlocked: RewardDef[],
-): string {
-  const dmg = damagePercent(
-    state.campaign.currentRub,
-    state.campaign.targetRub,
-  );
-  const hp = bossHpPercent(
-    state.campaign.currentRub,
-    state.campaign.targetRub,
-  );
-  const left = daysUntil(state.campaign.deadline);
-  const timeRewards = unlocked.filter((r) => r.kind === "time");
-  const rewardLine =
-    timeRewards.length > 0
-      ? `Награда доступна: ${timeRewards.map((r) => r.title).join(", ")}. Можно забирать.`
-      : "Вчерашний удар слабый для time-награды. Сегодня один чистый удар — и вечер снова твой.";
+export type JarvisResult = {
+  reply: string;
+  uiMode?: UiMode;
+};
 
-  return [
-    `Доброе утро. Я Jarvis, на связи.`,
-    `Босс «${state.campaign.title}»: снято ${dmg}% HP, осталось ${hp}% · до дедлайна ${left} дн.`,
-    `Вчера: телефон ${formatMinutes(yesterday.phoneMinutes)}, отжимания ${yesterday.pushups}, чтение ${yesterday.pagesRead} стр., код ${formatMinutes(yesterday.codingMinutes)}, фонд +${yesterday.fundDeposit.toLocaleString("ru-RU")} ₽.`,
-    rewardLine,
-  ].join("\n\n");
+function isFriday(d = new Date()): boolean {
+  return d.getDay() === 5;
 }
 
-export function answerJarvis(question: string, state: AppState): string {
-  const q = question.trim().toLowerCase();
-  const dmg = damagePercent(
-    state.campaign.currentRub,
-    state.campaign.targetRub,
+export function morningBrief(state: AppState): string {
+  const sleepPct = Math.round(
+    (state.organism.sleepHours / state.organism.sleepTarget) * 100,
   );
-  const left = daysUntil(state.campaign.deadline);
-  const needPerWeek = Math.ceil(
-    Math.max(0, state.campaign.targetRub - state.campaign.currentRub) /
-      Math.max(1, left / 7),
-  );
+  const smoke = state.quests.find((q) => q.kind === "cigarettes");
+  return [
+    "Jarvis на связи.",
+    `Сон ${state.organism.sleepHours} / ${state.organism.sleepTarget} ч (${sleepPct}%). Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽.`,
+    `Смена: ${state.shift.today.orders} заказов · выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽.`,
+    smoke
+      ? `Квест сигарет: ${smoke.value} / ${smoke.targetMax} сегодня.`
+      : "",
+    isFriday()
+      ? "Сегодня пятница — доступен бюджет 5 000 ₽ на себя в блоке Жизнь."
+      : "Награды формирую в блоке Жизнь по прогрессу.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
+export function answerJarvis(question: string, state: AppState): JarvisResult {
+  const q = question.trim().toLowerCase();
   if (!q) {
-    return "Скажи, что нужно: бриф, Китай, награда, работа или план на день.";
+    return { reply: "Скажи: сон, работа, жизнь, награда, финансы или расход." };
   }
-  if (q.includes("китай") || q.includes("фонд") || q.includes("босс")) {
-    return `Кампания «${state.campaign.title}»: ${state.campaign.currentRub.toLocaleString("ru-RU")} / ${state.campaign.targetRub.toLocaleString("ru-RU")} ₽ (${dmg}%). До августа ~${left} дн. Чтобы успеть, ориентир ~${needPerWeek.toLocaleString("ru-RU")} ₽ в неделю в фонд. Каждый перевод — прямой урон боссу.`;
+
+  if (q.includes("сон") || q.includes("спал")) {
+    return {
+      uiMode: "focus-sleep",
+      reply: `Сон сейчас ${state.organism.sleepHours} ч из ${state.organism.sleepTarget}. Интерфейс сузил на сон. Цель — дотянуть бар до 8ч. Часы + сайт подтянут цифру автоматически позже.`,
+    };
   }
-  if (q.includes("дот") || q.includes("наград") || q.includes("игр")) {
-    return `Награды в Life OS — это разрешение, не баллы. Время (Дота) открывается за вчерашний удар. Вещи (кофемашина и т.п.) — за этапы фонда. Я не уговариваю «ещё чуть-чуть»: либо правило выполнено, либо нет.`;
+  if (q.includes("работ") || q.includes("смен") || q.includes("продаж")) {
+    return {
+      uiMode: "focus-work",
+      reply: `Переключаю на работу. Смена: ${state.shift.today.assembled}/${state.shift.today.orders} собрано, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽, просрочек ${state.shift.today.overdue}. Данные — образец из sklad-vs-ozon.`,
+    };
   }
-  if (q.includes("работ")) {
-    return `Рабочий фокус сейчас: «${state.work.focus}». Открыто задач: ${state.work.openTasks.length}. Вчера кода ${formatMinutes(state.work.codingMinutesYesterday)}. Держи один главный удар на смене — остальное в backlog.`;
+  if (q.includes("наград") || q.includes("дот") || q.includes("пятниц")) {
+    const offers = state.rewardOffers
+      .filter((r) => !state.claimedRewardIds.includes(r.id))
+      .map((r) => r.title)
+      .join("; ");
+    return {
+      uiMode: "focus-reward",
+      reply: `Награды живут в Жизни. Сейчас на выбор: ${offers || "пусто — копи прогресс"}. Система предлагает варианты по целям и состоянию. Пятничные 5т₽ — отдельный ритуал.`,
+    };
   }
-  if (q.includes("план") || q.includes("сегодня")) {
-    return `План на сегодня: 1) один подход к телу, 2) одна сессия чтения, 3) перевод в фонд Китай, если есть свободные деньги. Телефон — под лимитом. Вечером — только заслуженная награда.`;
+  if (q.includes("финанс") || q.includes("баланс") || q.includes("трат") || q.includes("расход")) {
+    const spent = state.expenses.reduce((s, e) => s + e.amount, 0);
+    return {
+      uiMode: "focus-finance",
+      reply: `Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽. Трат в ленте на ${spent.toLocaleString("ru-RU")} ₽. Могу открыть быстрый расход — кнопка «+ расход» в Жизни имитирует уведомление телефона.`,
+    };
+  }
+  if (q.includes("жизн") || q.includes("сигарет") || q.includes("квест") || q.includes("спорт")) {
+    const smoke = state.quests.find((qst) => qst.kind === "cigarettes");
+    return {
+      uiMode: "focus-life",
+      reply: `Блок Жизнь — игровой: HP квестов, спорт, рецепты, кошелёк. ${
+        smoke
+          ? `Сигареты сегодня ${smoke.value}/${smoke.targetMax}, HP квеста ${smoke.hp}/${smoke.hpMax}.`
+          : ""
+      }`,
+    };
+  }
+  if (q.includes("интерфейс") || q.includes("сброс") || q.includes("домой") || q.includes("обычн")) {
+    return {
+      uiMode: "default",
+      reply: "Вернул обычный интерфейс. Три блока на месте.",
+    };
   }
   if (q.includes("привет") || q.includes("джарвис")) {
-    return `На связи. Могу разобрать вчера, посчитать Китай, сказать про награду или собрать план дня.`;
+    return {
+      reply: "Слушаю. Могу сузить интерфейс под сон, работу, жизнь, награду или финансы — просто скажи слово.",
+    };
   }
-  return `Принял: «${question.trim()}». Коротко по системе — три блока: рейд/награда, работа, жизнь. Спроси про Китай, награду, работу или план — отвечу предметно.`;
+
+  return {
+    reply: `Принял: «${question.trim()}». Команды-режимы: сон / работа / жизнь / награда / финансы / сброс.`,
+  };
 }

@@ -1,245 +1,241 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AppState, TabId } from "./types";
+import type { AppState, Expense, ExpenseCategory, TabId, UiMode } from "./types";
 import { seedState } from "./data/seed";
-import { todayKey, yesterdayKey } from "./lib/dates";
-import {
-  evaluateDailyRewards,
-  evaluateItemRewards,
-  xpForClaim,
-} from "./lib/rules";
 import { answerJarvis, morningBrief } from "./lib/jarvis";
+import { buildSystemOffers, xpFromDay } from "./lib/rewards";
 
 interface LifeOsStore extends AppState {
   tab: TabId;
-  sampleData: boolean;
+  expenseSheetOpen: boolean;
   setTab: (tab: TabId) => void;
-  ensureDays: () => void;
-  claimYesterday: () => { ok: boolean; message: string };
-  logTodayHit: (
-    field: "pushups" | "pagesRead" | "codingMinutes" | "phoneMinutes" | "fundDeposit",
-    value: number,
-  ) => void;
-  addFund: (amount: number) => void;
-  buyItem: (rewardId: string) => { ok: boolean; message: string };
+  setUiMode: (mode: UiMode) => void;
+  claimXp: () => { ok: boolean; message: string };
+  bumpCigarettes: (delta: number) => void;
+  setExercise: (field: "pushups" | "steps" | "workoutsThisWeek", value: number) => void;
+  openExpenseSheet: () => void;
+  closeExpenseSheet: () => void;
+  addExpense: (input: {
+    title: string;
+    amount: number;
+    category: ExpenseCategory;
+    planned?: boolean;
+  }) => void;
+  claimReward: (id: string) => { ok: boolean; message: string };
+  refreshOffers: () => void;
   askJarvis: (text: string) => void;
   bootstrapJarvis: () => void;
   resetDemo: () => void;
-}
-
-function withEvaluatedDay(state: AppState, date: string): AppState {
-  const day = state.days[date];
-  if (!day) return state;
-  const unlockedRewardIds = evaluateDailyRewards(day, state.rewards);
-  return {
-    ...state,
-    days: {
-      ...state.days,
-      [date]: { ...day, unlockedRewardIds },
-    },
-  };
 }
 
 export const useLifeOs = create<LifeOsStore>()(
   persist(
     (set, get) => ({
       ...seedState,
-      tab: "raid",
-      sampleData: true,
+      tab: "home",
+      expenseSheetOpen: false,
 
       setTab: (tab) => set({ tab }),
+      setUiMode: (uiMode) => set({ uiMode }),
 
-      ensureDays: () => {
-        const t = todayKey();
-        const y = yesterdayKey();
-        set((s) => {
-          let next: AppState = { ...s };
-          if (!next.days[y]) {
-            next.days = {
-              ...next.days,
-              [y]: {
-                date: y,
-                phoneMinutes: 160,
-                pushups: 0,
-                pagesRead: 0,
-                codingMinutes: 0,
-                fundDeposit: 0,
-                claimed: false,
-                unlockedRewardIds: [],
-              },
-            };
-          }
-          if (!next.days[t]) {
-            next.days = {
-              ...next.days,
-              [t]: {
-                date: t,
-                phoneMinutes: 0,
-                pushups: 0,
-                pagesRead: 0,
-                codingMinutes: 0,
-                fundDeposit: 0,
-                claimed: false,
-                unlockedRewardIds: [],
-              },
-            };
-          }
-          next = withEvaluatedDay(next, y);
-          return next;
-        });
-      },
-
-      claimYesterday: () => {
-        const y = yesterdayKey();
-        const state = get();
-        const day = state.days[y];
-        if (!day) return { ok: false, message: "Нет данных за вчера." };
-        if (day.claimed) return { ok: false, message: "Награда за вчера уже забрана." };
-
-        const unlocked = evaluateDailyRewards(day, state.rewards);
-        const xp = xpForClaim(day);
-        const levelGain = Math.floor((state.xp + xp) / 100);
-        const xpRest = (state.xp + xp) % 100;
-
+      claimXp: () => {
+        const s = get();
+        if (s.organism.xpClaimed) {
+          return { ok: false, message: "XP за сегодня уже забран." };
+        }
+        const gain = xpFromDay(s);
+        const total = s.xp + gain;
+        const levels = Math.floor(total / 100);
         set({
-          days: {
-            ...state.days,
-            [y]: { ...day, claimed: true, unlockedRewardIds: unlocked },
-          },
-          xp: xpRest,
-          level: state.level + levelGain,
+          organism: { ...s.organism, xpClaimed: true },
+          xp: total % 100,
+          level: s.level + levels,
         });
+        return { ok: true, message: `+${gain} XP` };
+      },
 
-        const titles = state.rewards
-          .filter((r) => unlocked.includes(r.id))
-          .map((r) => r.title);
+      bumpCigarettes: (delta) => {
+        set((s) => ({
+          quests: s.quests.map((q) => {
+            if (q.kind !== "cigarettes") return q;
+            const value = Math.max(0, q.value + delta);
+            const over = Math.max(0, value - q.targetMax);
+            const hp = Math.max(
+              0,
+              Math.min(q.hpMax, q.hpMax - over * 18 - (value === 0 ? -4 : 0)),
+            );
+            // stay in limit → heal a bit when decreasing
+            const healed =
+              value <= q.targetMax
+                ? Math.min(q.hpMax, q.hp + (delta < 0 ? 6 : 0))
+                : hp;
+            return {
+              ...q,
+              value,
+              hp: value <= q.targetMax ? healed : hp,
+            };
+          }),
+        }));
+        get().refreshOffers();
+      },
 
-        return {
-          ok: true,
-          message:
-            titles.length > 0
-              ? `+${xp} XP. Разблокировано: ${titles.join(", ")}`
-              : `+${xp} XP. Time-награда сегодня закрыта — завтрашний удар решит.`,
+      setExercise: (field, value) => {
+        set((s) => ({
+          exercises: { ...s.exercises, [field]: Math.max(0, value) },
+        }));
+        get().refreshOffers();
+      },
+
+      openExpenseSheet: () => set({ expenseSheetOpen: true }),
+      closeExpenseSheet: () => set({ expenseSheetOpen: false }),
+
+      addExpense: ({ title, amount, category, planned }) => {
+        if (!title.trim() || !Number.isFinite(amount) || amount <= 0) return;
+        const row: Expense = {
+          id: `exp-${Date.now()}`,
+          at: new Date().toISOString(),
+          title: title.trim(),
+          amount,
+          category,
+          planned: Boolean(planned),
         };
-      },
-
-      logTodayHit: (field, value) => {
-        const t = todayKey();
         set((s) => {
-          const day = s.days[t] ?? {
-            date: t,
-            phoneMinutes: 0,
-            pushups: 0,
-            pagesRead: 0,
-            codingMinutes: 0,
-            fundDeposit: 0,
-            claimed: false,
-            unlockedRewardIds: [],
-          };
-          const nextDay = { ...day, [field]: value };
-          let next: AppState = {
-            ...s,
-            days: { ...s.days, [t]: nextDay },
-          };
-          next = withEvaluatedDay(next, t);
-          return next;
-        });
-      },
-
-      addFund: (amount) => {
-        if (!Number.isFinite(amount) || amount <= 0) return;
-        const t = todayKey();
-        set((s) => {
-          const day = s.days[t] ?? {
-            date: t,
-            phoneMinutes: 0,
-            pushups: 0,
-            pagesRead: 0,
-            codingMinutes: 0,
-            fundDeposit: 0,
-            claimed: false,
-            unlockedRewardIds: [],
-          };
-          const next = {
-            ...s,
-            campaign: {
-              ...s.campaign,
-              currentRub: s.campaign.currentRub + amount,
-            },
-            days: {
-              ...s.days,
-              [t]: { ...day, fundDeposit: day.fundDeposit + amount },
-            },
-          };
-          return withEvaluatedDay(next, t);
-        });
-      },
-
-      buyItem: (rewardId) => {
-        const state = get();
-        const reward = state.rewards.find((r) => r.id === rewardId);
-        if (!reward || reward.kind !== "item") {
-          return { ok: false, message: "Это не item-награда." };
-        }
-        if (state.purchasedItemIds.includes(rewardId)) {
-          return { ok: false, message: "Уже в инвентаре." };
-        }
-        const unlocked = evaluateItemRewards(
-          state.campaign.currentRub,
-          state.rewards,
-        );
-        if (!unlocked.includes(rewardId)) {
+          if (planned) {
+            return { plannedExpenses: [row, ...s.plannedExpenses] };
+          }
           return {
-            ok: false,
-            message: `Ещё рано. Нужен фонд от ${(reward.fundRequired ?? 0).toLocaleString("ru-RU")} ₽.`,
+            expenses: [row, ...s.expenses],
+            organism: {
+              ...s.organism,
+              balanceRub: Math.max(0, s.organism.balanceRub - amount),
+            },
+          };
+        });
+        set({ expenseSheetOpen: false });
+      },
+
+      claimReward: (id) => {
+        const s = get();
+        const offer =
+          s.rewardOffers.find((r) => r.id === id) ||
+          buildSystemOffers(s).find((r) => r.id === id);
+        if (!offer) return { ok: false, message: "Награда не найдена." };
+        if (s.claimedRewardIds.includes(id)) {
+          return { ok: false, message: "Уже забрано." };
+        }
+        if (offer.source === "friday" || offer.id === "sys-friday") {
+          if (s.fridayClaimedThisWeek) {
+            return { ok: false, message: "Пятничный бюджет уже активирован." };
+          }
+          set({
+            claimedRewardIds: [...s.claimedRewardIds, id],
+            fridayClaimedThisWeek: true,
+            organism: {
+              ...s.organism,
+              // earmark: not auto-spent, just noted via claim
+              balanceRub: s.organism.balanceRub,
+            },
+          });
+          return {
+            ok: true,
+            message: `Пятница: бюджет ${offer.costRub?.toLocaleString("ru-RU") ?? 5000} ₽ на себя разблокирован`,
           };
         }
-        set({ purchasedItemIds: [...state.purchasedItemIds, rewardId] });
-        return { ok: true, message: `Unlock: ${reward.title}` };
+        set({ claimedRewardIds: [...s.claimedRewardIds, id] });
+        if (offer.costRub) {
+          set((st) => ({
+            organism: {
+              ...st.organism,
+              balanceRub: Math.max(0, st.organism.balanceRub - (offer.costRub ?? 0)),
+            },
+            expenses: [
+              {
+                id: `rew-${Date.now()}`,
+                at: new Date().toISOString(),
+                title: offer.title,
+                amount: offer.costRub ?? 0,
+                category: "себе",
+              },
+              ...st.expenses,
+            ],
+          }));
+        }
+        return { ok: true, message: `Награда: ${offer.title}` };
+      },
+
+      refreshOffers: () => {
+        const s = get();
+        set({ rewardOffers: buildSystemOffers(s) });
       },
 
       askJarvis: (text) => {
         const trimmed = text.trim();
         if (!trimmed) return;
-        const state = get();
-        const reply = answerJarvis(trimmed, state);
+        const s = get();
+        const { reply, uiMode } = answerJarvis(trimmed, s);
         const at = new Date().toISOString();
-        const nextLog: AppState["jarvisLog"] = [
-          ...state.jarvisLog,
+        const jarvisLog: AppState["jarvisLog"] = [
+          ...s.jarvisLog,
           { at, role: "you" as const, text: trimmed },
           { at, role: "jarvis" as const, text: reply },
-        ].slice(-40);
-        set({ jarvisLog: nextLog });
+        ].slice(-50);
+
+        const patch: Partial<LifeOsStore> = { jarvisLog };
+        if (uiMode) {
+          patch.uiMode = uiMode;
+          if (uiMode === "focus-work") patch.tab = "work";
+          if (uiMode === "focus-life" || uiMode === "focus-reward" || uiMode === "focus-finance") {
+            patch.tab = "life";
+          }
+          if (uiMode === "focus-sleep") patch.tab = "home";
+          if (uiMode === "default") patch.tab = s.tab;
+        }
+        set(patch);
       },
 
       bootstrapJarvis: () => {
-        const state = get();
-        if (state.jarvisLog.length > 0) return;
-        const y = yesterdayKey();
-        const day = state.days[y];
-        if (!day) return;
-        const unlocked = state.rewards.filter((r) =>
-          day.unlockedRewardIds.includes(r.id),
-        );
-        const brief = morningBrief(state, day, unlocked);
+        const s = get();
+        if (s.jarvisLog.length > 0) return;
         set({
-          jarvisLog: [{ at: new Date().toISOString(), role: "jarvis", text: brief }],
+          jarvisLog: [
+            {
+              at: new Date().toISOString(),
+              role: "jarvis",
+              text: morningBrief(s),
+            },
+          ],
+          rewardOffers: buildSystemOffers(s),
         });
       },
 
-      resetDemo: () => {
+      resetDemo: () =>
         set({
           ...seedState,
-          tab: "raid",
-          sampleData: true,
-          jarvisLog: [],
-        });
-      },
+          tab: "home",
+          expenseSheetOpen: false,
+          rewardOffers: buildSystemOffers(seedState),
+        }),
     }),
     {
-      name: "life-os-v1",
+      name: "life-os-v2",
       partialize: (s) => {
-        const { setTab, ensureDays, claimYesterday, logTodayHit, addFund, buyItem, askJarvis, bootstrapJarvis, resetDemo, ...rest } = s;
+        const {
+          setTab,
+          setUiMode,
+          claimXp,
+          bumpCigarettes,
+          setExercise,
+          openExpenseSheet,
+          closeExpenseSheet,
+          addExpense,
+          claimReward,
+          refreshOffers,
+          askJarvis,
+          bootstrapJarvis,
+          resetDemo,
+          expenseSheetOpen,
+          ...rest
+        } = s;
         return rest;
       },
     },
