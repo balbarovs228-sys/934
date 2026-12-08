@@ -42,13 +42,17 @@ export default function App() {
             наградами. Jarvis меняет интерфейс.
           </p>
         </div>
-        <div className="meta">
-          <span className="pill good">LVL {level}</span>
+
+        <div className="status-strip" aria-label="Статус игрока">
           <span className="pill">XP {xp}/100</span>
+          <div className="level-hero">
+            <div className="level-num">{level}</div>
+            <div className="level-label">LEVEL</div>
+          </div>
           <span className="pill warn">
             {balance.toLocaleString("ru-RU")} ₽
           </span>
-          <span className="pill">UI · {uiMode}</span>
+          <span className="pill status-ui">UI · {uiMode}</span>
         </div>
       </header>
 
