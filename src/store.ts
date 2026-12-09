@@ -5,10 +5,16 @@ import { seedState } from "./data/seed";
 import { answerJarvis, morningBrief } from "./lib/jarvis";
 import { buildSystemOffers, xpFromDay } from "./lib/rewards";
 import { todayKey } from "./lib/dates";
+import {
+  fetchSkladAnalytics,
+  loadSkladConfig,
+  type SkladSyncConfig,
+} from "./lib/skladClient";
 
 interface LifeOsStore extends AppState {
   tab: TabId;
   expenseSheetOpen: boolean;
+  skladSyncing: boolean;
   setTab: (tab: TabId) => void;
   setUiMode: (mode: UiMode) => void;
   claimXp: () => { ok: boolean; message: string };
@@ -27,6 +33,7 @@ interface LifeOsStore extends AppState {
   askJarvis: (text: string) => void;
   bootstrapJarvis: () => void;
   syncCalendar: () => void;
+  syncSklad: (cfg?: SkladSyncConfig) => Promise<{ ok: boolean; message: string }>;
   resetDemo: () => void;
 }
 
@@ -36,6 +43,7 @@ export const useLifeOs = create<LifeOsStore>()(
       ...seedState,
       tab: "home",
       expenseSheetOpen: false,
+      skladSyncing: false,
 
       setTab: (tab) => set({ tab }),
       setUiMode: (uiMode) => set({ uiMode }),
@@ -233,6 +241,39 @@ export const useLifeOs = create<LifeOsStore>()(
         });
       },
 
+      syncSklad: async (cfg) => {
+        const config = cfg ?? loadSkladConfig();
+        set({ skladSyncing: true, skladLastError: null });
+        try {
+          const shift = await fetchSkladAnalytics(config);
+          set((s) => ({
+            shift,
+            sampleData: shift.sample,
+            skladLastSyncAt: new Date().toISOString(),
+            skladLastError: null,
+            skladSyncing: false,
+            organism: {
+              ...s.organism,
+              workSummary: {
+                orders: shift.today.orders,
+                revenue: shift.today.revenue,
+                assembled: shift.today.assembled,
+              },
+            },
+          }));
+          return {
+            ok: true,
+            message: shift.sample
+              ? "Синк ok (sample/demo данные)"
+              : "Синк ok — смена обновлена",
+          };
+        } catch (e) {
+          const message = e instanceof Error ? e.message : "Ошибка синка";
+          set({ skladSyncing: false, skladLastError: message });
+          return { ok: false, message };
+        }
+      },
+
       resetDemo: () => {
         const fresh = {
           ...seedState,
@@ -244,6 +285,7 @@ export const useLifeOs = create<LifeOsStore>()(
           ...fresh,
           tab: "home",
           expenseSheetOpen: false,
+          skladSyncing: false,
           rewardOffers: buildSystemOffers(fresh),
           jarvisLog: [],
         });
@@ -266,8 +308,10 @@ export const useLifeOs = create<LifeOsStore>()(
           askJarvis,
           bootstrapJarvis,
           syncCalendar,
+          syncSklad,
           resetDemo,
           expenseSheetOpen,
+          skladSyncing,
           ...rest
         } = s;
         return rest;

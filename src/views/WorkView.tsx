@@ -1,4 +1,11 @@
+import { useEffect, useState } from "react";
 import { useLifeOs } from "../store";
+import {
+  DEFAULT_SKLAD_URL,
+  loadSkladConfig,
+  saveSkladConfig,
+} from "../lib/skladClient";
+import { APP_TZ } from "../lib/dates";
 
 function rub(n: number) {
   return n.toLocaleString("ru-RU") + " ₽";
@@ -6,22 +13,98 @@ function rub(n: number) {
 
 export function WorkView() {
   const shift = useLifeOs((s) => s.shift);
+  const syncing = useLifeOs((s) => s.skladSyncing);
+  const lastSync = useLifeOs((s) => s.skladLastSyncAt);
+  const lastError = useLifeOs((s) => s.skladLastError);
+  const syncSklad = useLifeOs((s) => s.syncSklad);
+
+  const [url, setUrl] = useState(DEFAULT_SKLAD_URL);
+  const [token, setToken] = useState("");
+  const [flash, setFlash] = useState<string | null>(null);
+
+  useEffect(() => {
+    const cfg = loadSkladConfig();
+    setUrl(cfg.url);
+    setToken(cfg.token);
+  }, []);
+
+  const onSync = async () => {
+    const cfg = { url, token };
+    saveSkladConfig(cfg);
+    const res = await syncSklad(cfg);
+    setFlash(res.message);
+  };
 
   return (
     <div className="split">
       <div className="banner">
-        Серьёзный блок. Аналитика смены из sklad-vs-ozon
-        {shift.sample ? " (демо-снимок)" : ""}.
+        Синк смен с sklad-vs-ozon. Прод сейчас за логином — нужен endpoint{" "}
+        <code>/api/life-os/shift</code> или токен. Токен хранится только в этом
+        браузере.
       </div>
 
       <section className="panel serious">
-        <div className="section-label">02 · работа · смена</div>
+        <div className="section-label">02 · работа · синхронизация</div>
+        <h2>sklad-vs-ozon</h2>
+        <p className="sub">
+          Источник смены · часовой пояс Life OS: {APP_TZ}
+        </p>
+
+        <div className="fields">
+          <div className="field" style={{ gridColumn: "1 / -1" }}>
+            <label>URL аналитики JSON</label>
+            <input
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder={DEFAULT_SKLAD_URL}
+            />
+          </div>
+          <div className="field" style={{ gridColumn: "1 / -1" }}>
+            <label>Токен (если нужен)</label>
+            <input
+              type="password"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              placeholder="Bearer / API key — не обязателен для публичного API"
+              autoComplete="off"
+            />
+          </div>
+        </div>
+
+        <div className="btn-row">
+          <button className="btn primary" disabled={syncing} onClick={onSync}>
+            {syncing ? "Синк…" : "Синхронизировать смену"}
+          </button>
+        </div>
+
+        <p className="sub" style={{ marginTop: 12, marginBottom: 0 }}>
+          Последний синк:{" "}
+          {lastSync
+            ? new Date(lastSync).toLocaleString("ru-RU", {
+                timeZone: APP_TZ,
+              })
+            : "ещё не было"}
+          {shift.sample ? " · sample" : " · live"}
+        </p>
+        {(flash || lastError) && (
+          <div className={`flash ${lastError && !flash?.startsWith("Синк ok") ? "bad" : ""}`}>
+            {flash || lastError}
+          </div>
+        )}
+      </section>
+
+      <section className="panel serious">
+        <div className="section-label">Смена</div>
         <h2>Продажи и сборка</h2>
         <p className="sub">
           Обновлено{" "}
-          {new Date(shift.updatedAt).toLocaleTimeString("ru-RU", {
+          {new Date(shift.updatedAt).toLocaleString("ru-RU", {
+            timeZone: APP_TZ,
             hour: "2-digit",
             minute: "2-digit",
+            second: "2-digit",
+            day: "numeric",
+            month: "short",
           })}
         </p>
 
@@ -57,6 +140,9 @@ export function WorkView() {
         <section className="panel serious">
           <div className="section-label">Воронка смены</div>
           <div className="funnel">
+            {shift.funnel.length === 0 && (
+              <p className="sub">Нет данных — нажми синк.</p>
+            )}
             {shift.funnel.map((f) => (
               <div key={f.label} className={`funnel-item ${f.tone}`}>
                 <span>{f.label}</span>
@@ -69,6 +155,9 @@ export function WorkView() {
         <section className="panel serious">
           <div className="section-label">Топ SKU</div>
           <div className="list">
+            {shift.topSku.length === 0 && (
+              <p className="sub">Нет данных — нажми синк.</p>
+            )}
             {shift.topSku.map((s) => (
               <div className="row-card" key={s.name}>
                 <div>

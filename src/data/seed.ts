@@ -86,4 +86,6 @@ export const seedState: AppState = {
     },
   ],
   jarvisLog: [],
+  skladLastSyncAt: null,
+  skladLastError: null,
 };

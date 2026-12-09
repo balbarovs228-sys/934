@@ -110,4 +110,6 @@ export interface AppState {
   jarvisLog: { at: string; role: "jarvis" | "you"; text: string }[];
   uiMode: UiMode;
   sampleData: boolean;
+  skladLastSyncAt: string | null;
+  skladLastError: string | null;
 }
