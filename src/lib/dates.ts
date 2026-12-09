@@ -1,16 +1,60 @@
-import { format, subDays } from "date-fns";
+/** User timezone: Asia/Chita (UTC+9) */
+export const APP_TZ = "Asia/Chita";
+
+function partsInTz(d = new Date(), timeZone = APP_TZ) {
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+    weekday: "short",
+  });
+  const map: Record<string, string> = {};
+  for (const p of fmt.formatToParts(d)) {
+    if (p.type !== "literal") map[p.type] = p.value;
+  }
+  return map;
+}
 
 export function todayKey(d = new Date()): string {
-  return format(d, "yyyy-MM-dd");
+  const p = partsInTz(d);
+  return `${p.year}-${p.month}-${p.day}`;
 }
 
 export function yesterdayKey(d = new Date()): string {
-  return format(subDays(d, 1), "yyyy-MM-dd");
+  return todayKey(new Date(d.getTime() - 86400000));
+}
+
+export function nowTimeLabel(d = new Date()): string {
+  return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: APP_TZ,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  }).format(d);
+}
+
+export function nowDateLabel(d = new Date()): string {
+  return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: APP_TZ,
+    weekday: "short",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  }).format(d);
 }
 
 export function labelRu(iso: string): string {
   const [y, m, day] = iso.split("-").map(Number);
-  return new Date(y, m - 1, day).toLocaleDateString("ru-RU", {
+  // noon UTC avoids DST edge; Chita has no DST
+  const dt = new Date(Date.UTC(y, m - 1, day, 12));
+  return dt.toLocaleDateString("ru-RU", {
+    timeZone: APP_TZ,
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -18,10 +62,10 @@ export function labelRu(iso: string): string {
 }
 
 export function daysUntil(iso: string): number {
-  const target = new Date(iso + "T00:00:00");
-  const now = new Date();
-  now.setHours(0, 0, 0, 0);
-  return Math.max(0, Math.ceil((target.getTime() - now.getTime()) / 86400000));
+  const today = todayKey();
+  const t = Date.parse(`${today}T00:00:00+09:00`);
+  const target = Date.parse(`${iso}T00:00:00+09:00`);
+  return Math.max(0, Math.ceil((target - t) / 86400000));
 }
 
 export function formatMinutes(total: number): string {

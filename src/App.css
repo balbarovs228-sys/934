@@ -49,6 +49,19 @@
   max-width: 46ch;
 }
 
+.brand .clock-line {
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 0.95rem;
+  color: var(--text);
+}
+
+.brand .clock-line strong {
+  color: var(--accent);
+  font-size: 1.15rem;
+  letter-spacing: 0.04em;
+}
+
 /* Full-width centered status row */
 .status-strip {
   width: 100%;

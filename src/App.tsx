@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
 import { useLifeOs } from "./store";
 import { HomeView } from "./views/HomeView";
@@ -6,6 +6,7 @@ import { WorkView } from "./views/WorkView";
 import { LifeView } from "./views/LifeView";
 import { JarvisView } from "./views/JarvisView";
 import { ExpenseSheet } from "./components/ExpenseSheet";
+import { nowDateLabel, nowTimeLabel } from "./lib/dates";
 import type { TabId } from "./types";
 
 const tabs: { id: TabId; label: string }[] = [
@@ -24,22 +25,33 @@ export default function App() {
   const balance = useLifeOs((s) => s.organism.balanceRub);
   const bootstrapJarvis = useLifeOs((s) => s.bootstrapJarvis);
   const refreshOffers = useLifeOs((s) => s.refreshOffers);
+  const syncCalendar = useLifeOs((s) => s.syncCalendar);
   const resetDemo = useLifeOs((s) => s.resetDemo);
+  const [clock, setClock] = useState(() => ({
+    date: nowDateLabel(),
+    time: nowTimeLabel(),
+  }));
 
   useEffect(() => {
+    syncCalendar();
     bootstrapJarvis();
     refreshOffers();
-  }, [bootstrapJarvis, refreshOffers]);
+    const id = window.setInterval(() => {
+      setClock({ date: nowDateLabel(), time: nowTimeLabel() });
+      syncCalendar();
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [bootstrapJarvis, refreshOffers, syncCalendar]);
 
   return (
     <div className={`shell mode-${uiMode}`}>
       <header className="topbar">
         <div className="brand">
-          <div className="eyebrow">Life OS</div>
+          <div className="eyebrow">Life OS · Asia/Chita</div>
           <h1>Три блока жизни</h1>
-          <p>
-            Аналитика без игровой нагрузки · серьёзная смена · игровая жизнь с
-            наградами. Jarvis меняет интерфейс.
+          <p className="clock-line">
+            <strong>{clock.time}</strong>
+            <span> · {clock.date}</span>
           </p>
         </div>
 

@@ -17,8 +17,8 @@ export function HomeView() {
     <div className="split">
       {sampleData && (
         <div className="banner">
-          Блок 1: сжатая информация. Сон — с часов, работа — с сайта смены.
-          Сейчас sample data. Без HP и боссов — только claim XP.
+          Сон и смена пока без живых интеграций (0 до синка). Баланс и уровень —
+          твои. Время: Asia/Chita.
         </div>
       )}
 

@@ -4,6 +4,7 @@ import type { AppState, Expense, ExpenseCategory, TabId, UiMode } from "./types"
 import { seedState } from "./data/seed";
 import { answerJarvis, morningBrief } from "./lib/jarvis";
 import { buildSystemOffers, xpFromDay } from "./lib/rewards";
+import { todayKey } from "./lib/dates";
 
 interface LifeOsStore extends AppState {
   tab: TabId;
@@ -25,6 +26,7 @@ interface LifeOsStore extends AppState {
   refreshOffers: () => void;
   askJarvis: (text: string) => void;
   bootstrapJarvis: () => void;
+  syncCalendar: () => void;
   resetDemo: () => void;
 }
 
@@ -208,16 +210,47 @@ export const useLifeOs = create<LifeOsStore>()(
         });
       },
 
-      resetDemo: () =>
-        set({
+      syncCalendar: () => {
+        const today = todayKey();
+        set((s) => {
+          if (s.organism.date === today) {
+            return {
+              shift: { ...s.shift, updatedAt: new Date().toISOString() },
+            };
+          }
+          return {
+            organism: {
+              ...s.organism,
+              date: today,
+              xpClaimed: false,
+              workSummary: { ...s.organism.workSummary },
+            },
+            shift: { ...s.shift, updatedAt: new Date().toISOString() },
+            quests: s.quests.map((q) =>
+              q.kind === "cigarettes" ? { ...q, value: 0 } : q,
+            ),
+          };
+        });
+      },
+
+      resetDemo: () => {
+        const fresh = {
           ...seedState,
+          organism: { ...seedState.organism, date: todayKey(), balanceRub: 7_000 },
+          level: 0,
+          xp: 0,
+        };
+        set({
+          ...fresh,
           tab: "home",
           expenseSheetOpen: false,
-          rewardOffers: buildSystemOffers(seedState),
-        }),
+          rewardOffers: buildSystemOffers(fresh),
+          jarvisLog: [],
+        });
+      },
     }),
     {
-      name: "life-os-v2",
+      name: "life-os-v3",
       partialize: (s) => {
         const {
           setTab,
@@ -232,6 +265,7 @@ export const useLifeOs = create<LifeOsStore>()(
           refreshOffers,
           askJarvis,
           bootstrapJarvis,
+          syncCalendar,
           resetDemo,
           expenseSheetOpen,
           ...rest
