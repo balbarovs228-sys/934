@@ -259,6 +259,11 @@
   background: linear-gradient(90deg, #ff7a3c, #ffd166);
   color: #1a0d05;
 }
+.btn.ghost {
+  background: rgba(240, 180, 41, 0.12);
+  color: var(--accent-2);
+  border: 1px solid rgba(240, 180, 41, 0.3);
+}
 .btn.danger-soft {
   background: rgba(255, 93, 122, 0.12);
   color: #ff8aa0;

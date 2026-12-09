@@ -1,12 +1,32 @@
 import type { AppState, UiMode } from "../types";
+import { APP_TZ, nowDateLabel, nowTimeLabel } from "./dates";
+import { buildSystemOffers } from "./rewards";
+import { buildJarvisContext } from "./jarvisContext";
+
+export type JarvisAction = "none" | "open_expense" | "sync_sklad" | "refresh_rewards";
 
 export type JarvisResult = {
   reply: string;
   uiMode?: UiMode;
+  action?: JarvisAction;
 };
 
+const UI_MODES: UiMode[] = [
+  "default",
+  "focus-sleep",
+  "focus-work",
+  "focus-life",
+  "focus-reward",
+  "focus-finance",
+];
+
 function isFriday(d = new Date()): boolean {
-  return d.getDay() === 5;
+  // Friday in Asia/Chita
+  const wd = new Intl.DateTimeFormat("en-US", {
+    timeZone: APP_TZ,
+    weekday: "short",
+  }).format(d);
+  return wd === "Fri";
 }
 
 export function morningBrief(state: AppState): string {
@@ -15,79 +35,147 @@ export function morningBrief(state: AppState): string {
   );
   const smoke = state.quests.find((q) => q.kind === "cigarettes");
   return [
-    "Jarvis на связи.",
+    `Jarvis на связи · ${nowTimeLabel()} (${APP_TZ}).`,
     `Сон ${state.organism.sleepHours} / ${state.organism.sleepTarget} ч (${sleepPct}%). Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽.`,
-    `Смена: ${state.shift.today.orders} заказов · выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽.`,
+    `Смена: ${state.shift.today.orders} заказов · собрано ${state.shift.today.assembled} · выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽${state.shift.sample ? " · sample" : ""}.`,
     smoke
-      ? `Квест сигарет: ${smoke.value} / ${smoke.targetMax} сегодня.`
+      ? `Квест сигарет: ${smoke.value} / ${smoke.targetMax} · HP ${smoke.hp}.`
       : "",
     isFriday()
-      ? "Сегодня пятница — доступен бюджет 5 000 ₽ на себя в блоке Жизнь."
-      : "Награды формирую в блоке Жизнь по прогрессу.",
+      ? "Пятница: бюджет 5 000 ₽ на себя доступен в Жизни."
+      : "Награды собираю в блоке Жизнь по прогрессу.",
+    "Скажи: бриф, сон, работа, жизнь, награда, финансы, синк, расход — или спроси свободно.",
   ]
     .filter(Boolean)
     .join("\n\n");
 }
 
-export function answerJarvis(question: string, state: AppState): JarvisResult {
-  const q = question.trim().toLowerCase();
-  if (!q) {
-    return { reply: "Скажи: сон, работа, жизнь, награда, финансы или расход." };
+export function parseJarvisMeta(raw: string): JarvisResult {
+  let uiMode: UiMode | undefined;
+  let action: JarvisAction | undefined = "none";
+  let reply = raw;
+
+  const uiMatch = raw.match(/\[UI:(default|focus-sleep|focus-work|focus-life|focus-reward|focus-finance)\]/i);
+  if (uiMatch) {
+    uiMode = uiMatch[1].toLowerCase() as UiMode;
+    reply = reply.replace(uiMatch[0], "");
   }
 
-  if (q.includes("сон") || q.includes("спал")) {
+  const actMatch = raw.match(
+    /\[ACTION:(none|open_expense|sync_sklad|refresh_rewards)\]/i,
+  );
+  if (actMatch) {
+    action = actMatch[1].toLowerCase() as JarvisAction;
+    reply = reply.replace(actMatch[0], "");
+  }
+
+  reply = reply.replace(/\n{3,}/g, "\n\n").trim();
+  return { reply, uiMode, action };
+}
+
+function detectUiFromQuestion(q: string): UiMode | undefined {
+  if (/сон|спал|высп/.test(q)) return "focus-sleep";
+  if (/работ|смен|продаж|склад|sklad/.test(q)) return "focus-work";
+  if (/наград|дот|пятниц|лут/.test(q)) return "focus-reward";
+  if (/финанс|баланс|трат|расход|деньг/.test(q)) return "focus-finance";
+  if (/жизн|сигарет|квест|спорт|рецепт/.test(q)) return "focus-life";
+  if (/сброс|домой|обычн|интерфейс/.test(q)) return "default";
+  return undefined;
+}
+
+/** Local brain — works offline without API key */
+export function answerJarvisLocal(
+  question: string,
+  state: AppState,
+): JarvisResult {
+  const q = question.trim().toLowerCase();
+  if (!q) {
     return {
-      uiMode: "focus-sleep",
-      reply: `Сон сейчас ${state.organism.sleepHours} ч из ${state.organism.sleepTarget}. Интерфейс сузил на сон. Цель — дотянуть бар до 8ч. Часы + сайт подтянут цифру автоматически позже.`,
+      reply: "Слушаю. Бриф, сон, работа, жизнь, награда, финансы, синк или расход.",
     };
   }
-  if (q.includes("работ") || q.includes("смен") || q.includes("продаж")) {
+
+  if (/бриф|статус|как дела|сводка/.test(q)) {
+    return { reply: morningBrief(state), uiMode: "default", action: "none" };
+  }
+
+  if (/синк|синхрон|обнов.*смен|sklad/.test(q)) {
     return {
       uiMode: "focus-work",
-      reply: `Переключаю на работу. Смена: ${state.shift.today.assembled}/${state.shift.today.orders} собрано, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽, просрочек ${state.shift.today.overdue}. Данные — образец из sklad-vs-ozon.`,
+      action: "sync_sklad",
+      reply: `Запускаю синк sklad-vs-ozon. Сейчас в памяти: ${state.shift.today.assembled}/${state.shift.today.orders}, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽. Если упрёмся в login — нужен /api/life-os/shift или токен в блоке Работа.`,
     };
   }
-  if (q.includes("наград") || q.includes("дот") || q.includes("пятниц")) {
-    const offers = state.rewardOffers
-      .filter((r) => !state.claimedRewardIds.includes(r.id))
-      .map((r) => r.title)
-      .join("; ");
-    return {
-      uiMode: "focus-reward",
-      reply: `Награды живут в Жизни. Сейчас на выбор: ${offers || "пусто — копи прогресс"}. Система предлагает варианты по целям и состоянию. Пятничные 5т₽ — отдельный ритуал.`,
-    };
-  }
-  if (q.includes("финанс") || q.includes("баланс") || q.includes("трат") || q.includes("расход")) {
-    const spent = state.expenses.reduce((s, e) => s + e.amount, 0);
+
+  if (/расход|кошел|уведомл/.test(q) && !/баланс|трат/.test(q)) {
     return {
       uiMode: "focus-finance",
-      reply: `Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽. Трат в ленте на ${spent.toLocaleString("ru-RU")} ₽. Могу открыть быстрый расход — кнопка «+ расход» в Жизни имитирует уведомление телефона.`,
+      action: "open_expense",
+      reply: `Открываю быстрый расход. Баланс сейчас ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽.`,
     };
   }
-  if (q.includes("жизн") || q.includes("сигарет") || q.includes("квест") || q.includes("спорт")) {
+
+  const ui = detectUiFromQuestion(q);
+
+  if (ui === "focus-sleep") {
+    return {
+      uiMode: ui,
+      reply: `Сон ${state.organism.sleepHours} из ${state.organism.sleepTarget} ч. Интерфейс на сне. Цель — 8 часов; Mi Fitness → Apple Здоровье подключим отдельно.`,
+    };
+  }
+  if (ui === "focus-work") {
+    return {
+      uiMode: ui,
+      reply: `Работа/смена: собрано ${state.shift.today.assembled}/${state.shift.today.orders}, отправления ${state.shift.today.shipments}, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽, просрочено ${state.shift.today.overdue}. ${state.shift.sample ? "Пока sample — жми синк в Работе." : "Данные после синка."}`,
+    };
+  }
+  if (ui === "focus-reward") {
+    const offers = buildSystemOffers(state)
+      .filter((r) => !state.claimedRewardIds.includes(r.id))
+      .map((r) => r.title);
+    return {
+      uiMode: ui,
+      action: "refresh_rewards",
+      reply: `Награды в Жизни. Сейчас: ${offers.join("; ") || "пусто — нужен прогресс"}. Пятница = 5 000 ₽ на себя.`,
+    };
+  }
+  if (ui === "focus-finance") {
+    const spent = state.expenses.reduce((s, e) => s + e.amount, 0);
+    return {
+      uiMode: ui,
+      reply: `Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽. В ленте трат ${spent.toLocaleString("ru-RU")} ₽. Скажи «расход» — открою шторку.`,
+    };
+  }
+  if (ui === "focus-life") {
     const smoke = state.quests.find((qst) => qst.kind === "cigarettes");
     return {
-      uiMode: "focus-life",
-      reply: `Блок Жизнь — игровой: HP квестов, спорт, рецепты, кошелёк. ${
+      uiMode: ui,
+      reply: `Жизнь: игровой блок. ${
         smoke
-          ? `Сигареты сегодня ${smoke.value}/${smoke.targetMax}, HP квеста ${smoke.hp}/${smoke.hpMax}.`
+          ? `Сигареты ${smoke.value}/${smoke.targetMax}, HP ${smoke.hp}/${smoke.hpMax}. `
           : ""
-      }`,
+      }Спорт: ${state.exercises.pushups} отжиманий, ${state.exercises.steps} шагов.`,
     };
   }
-  if (q.includes("интерфейс") || q.includes("сброс") || q.includes("домой") || q.includes("обычн")) {
+  if (ui === "default" && /сброс|домой|обычн|интерфейс/.test(q)) {
+    return { uiMode: "default", reply: "Обычный интерфейс. Три блока на месте." };
+  }
+  if (/привет|джарвис|jarvis/.test(q)) {
     return {
-      uiMode: "default",
-      reply: "Вернул обычный интерфейс. Три блока на месте.",
+      reply: `На связи. ${nowDateLabel()}. Могу бриф, сменить UI, открыть расход или запустить синк смены.`,
     };
   }
-  if (q.includes("привет") || q.includes("джарвис")) {
-    return {
-      reply: "Слушаю. Могу сузить интерфейс под сон, работу, жизнь, награду или финансы — просто скажи слово.",
-    };
+  if (/контекст|что видишь|данные/.test(q)) {
+    return { reply: buildJarvisContext(state) };
   }
 
   return {
-    reply: `Принял: «${question.trim()}». Команды-режимы: сон / работа / жизнь / награда / финансы / сброс.`,
+    reply: `Принял: «${question.trim()}». Пока локальный режим. Подключи LLM-ключ в настройках Jarvis для свободного диалога. Команды: бриф / сон / работа / жизнь / награда / финансы / синк / расход.`,
+    uiMode: detectUiFromQuestion(q),
   };
+}
+
+export function stripAndValidateUi(mode?: string): UiMode | undefined {
+  if (!mode) return undefined;
+  return UI_MODES.includes(mode as UiMode) ? (mode as UiMode) : undefined;
 }

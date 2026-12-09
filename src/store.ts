@@ -2,7 +2,13 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AppState, Expense, ExpenseCategory, TabId, UiMode } from "./types";
 import { seedState } from "./data/seed";
-import { answerJarvis, morningBrief } from "./lib/jarvis";
+import {
+  answerJarvisLocal,
+  morningBrief,
+  parseJarvisMeta,
+  type JarvisResult,
+} from "./lib/jarvis";
+import { askJarvisLlm, loadJarvisLlmConfig } from "./lib/jarvisLlm";
 import { buildSystemOffers, xpFromDay } from "./lib/rewards";
 import { todayKey } from "./lib/dates";
 import {
@@ -15,6 +21,7 @@ interface LifeOsStore extends AppState {
   tab: TabId;
   expenseSheetOpen: boolean;
   skladSyncing: boolean;
+  jarvisThinking: boolean;
   setTab: (tab: TabId) => void;
   setUiMode: (mode: UiMode) => void;
   claimXp: () => { ok: boolean; message: string };
@@ -30,11 +37,55 @@ interface LifeOsStore extends AppState {
   }) => void;
   claimReward: (id: string) => { ok: boolean; message: string };
   refreshOffers: () => void;
-  askJarvis: (text: string) => void;
+  askJarvis: (text: string) => Promise<void>;
   bootstrapJarvis: () => void;
   syncCalendar: () => void;
   syncSklad: (cfg?: SkladSyncConfig) => Promise<{ ok: boolean; message: string }>;
   resetDemo: () => void;
+}
+
+function applyJarvisResult(
+  set: (partial: Partial<LifeOsStore>) => void,
+  get: () => LifeOsStore,
+  userText: string,
+  result: JarvisResult,
+) {
+  const s = get();
+  const at = new Date().toISOString();
+  const jarvisLog: AppState["jarvisLog"] = [
+    ...s.jarvisLog,
+    { at, role: "you" as const, text: userText },
+    { at, role: "jarvis" as const, text: result.reply },
+  ].slice(-50);
+
+  const patch: Partial<LifeOsStore> = {
+    jarvisLog,
+    jarvisThinking: false,
+  };
+
+  if (result.uiMode) {
+    patch.uiMode = result.uiMode;
+    if (result.uiMode === "focus-work") patch.tab = "work";
+    if (
+      result.uiMode === "focus-life" ||
+      result.uiMode === "focus-reward" ||
+      result.uiMode === "focus-finance"
+    ) {
+      patch.tab = "life";
+    }
+    if (result.uiMode === "focus-sleep") patch.tab = "home";
+  }
+
+  if (result.action === "open_expense") patch.expenseSheetOpen = true;
+  if (result.action === "refresh_rewards") {
+    patch.rewardOffers = buildSystemOffers(s);
+  }
+
+  set(patch);
+
+  if (result.action === "sync_sklad") {
+    void get().syncSklad();
+  }
 }
 
 export const useLifeOs = create<LifeOsStore>()(
@@ -44,6 +95,7 @@ export const useLifeOs = create<LifeOsStore>()(
       tab: "home",
       expenseSheetOpen: false,
       skladSyncing: false,
+      jarvisThinking: false,
 
       setTab: (tab) => set({ tab }),
       setUiMode: (uiMode) => set({ uiMode }),
@@ -178,29 +230,28 @@ export const useLifeOs = create<LifeOsStore>()(
         set({ rewardOffers: buildSystemOffers(s) });
       },
 
-      askJarvis: (text) => {
+      askJarvis: async (text) => {
         const trimmed = text.trim();
         if (!trimmed) return;
         const s = get();
-        const { reply, uiMode } = answerJarvis(trimmed, s);
-        const at = new Date().toISOString();
-        const jarvisLog: AppState["jarvisLog"] = [
-          ...s.jarvisLog,
-          { at, role: "you" as const, text: trimmed },
-          { at, role: "jarvis" as const, text: reply },
-        ].slice(-50);
+        set({ jarvisThinking: true });
 
-        const patch: Partial<LifeOsStore> = { jarvisLog };
-        if (uiMode) {
-          patch.uiMode = uiMode;
-          if (uiMode === "focus-work") patch.tab = "work";
-          if (uiMode === "focus-life" || uiMode === "focus-reward" || uiMode === "focus-finance") {
-            patch.tab = "life";
+        const llm = loadJarvisLlmConfig();
+        try {
+          if (llm.enabled && llm.apiKey.trim()) {
+            const raw = await askJarvisLlm(trimmed, s, s.jarvisLog, llm);
+            applyJarvisResult(set, get, trimmed, parseJarvisMeta(raw));
+            return;
           }
-          if (uiMode === "focus-sleep") patch.tab = "home";
-          if (uiMode === "default") patch.tab = s.tab;
+          applyJarvisResult(set, get, trimmed, answerJarvisLocal(trimmed, s));
+        } catch (e) {
+          const err = e instanceof Error ? e.message : "Ошибка Jarvis";
+          const fallback = answerJarvisLocal(trimmed, s);
+          applyJarvisResult(set, get, trimmed, {
+            ...fallback,
+            reply: `${fallback.reply}\n\n(LLM недоступен: ${err})`,
+          });
         }
-        set(patch);
       },
 
       bootstrapJarvis: () => {
@@ -286,6 +337,7 @@ export const useLifeOs = create<LifeOsStore>()(
           tab: "home",
           expenseSheetOpen: false,
           skladSyncing: false,
+          jarvisThinking: false,
           rewardOffers: buildSystemOffers(fresh),
           jarvisLog: [],
         });
@@ -312,6 +364,7 @@ export const useLifeOs = create<LifeOsStore>()(
           resetDemo,
           expenseSheetOpen,
           skladSyncing,
+          jarvisThinking,
           ...rest
         } = s;
         return rest;
