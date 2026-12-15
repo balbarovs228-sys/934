@@ -2,6 +2,7 @@ import type { AppState, UiMode } from "../types";
 import { APP_TZ, nowDateLabel, nowTimeLabel } from "./dates";
 import { buildSystemOffers } from "./rewards";
 import { buildJarvisContext } from "./jarvisContext";
+import { extractRemember, extractReminder } from "./memory";
 
 export type JarvisAction =
   | "none"
@@ -49,10 +50,64 @@ export function morningBrief(state: AppState): string {
     isFriday()
       ? "Пятница: бюджет 5 000 ₽ на себя доступен в Жизни."
       : "Награды собираю в блоке Жизнь по прогрессу.",
-    "Скажи: бриф, сон, работа, жизнь, награда, финансы, синк, расход — или спроси свободно.",
+    "Скажи: бриф, сон, работа, жизнь, награда, финансы, синк, расход. Или: «запомни …», «напомни через 10 мин …».",
   ]
     .filter(Boolean)
     .join("\n\n");
+}
+
+export type MemoryCommand =
+  | { kind: "remember"; text: string }
+  | {
+      kind: "remind";
+      text: string;
+      at: Date;
+      recurringDaily: boolean;
+      priority: "low" | "normal" | "high";
+    }
+  | { kind: "list_memory" }
+  | { kind: "list_reminders" }
+  | null;
+
+/** Structured memory/reminder commands — handled before LLM */
+export function parseMemoryCommand(question: string): MemoryCommand {
+  const q = question.trim();
+  if (!q) return null;
+
+  if (/^(память|что ты помнишь|что помнишь)/i.test(q)) {
+    return { kind: "list_memory" };
+  }
+  if (/^(напоминания|мои напоминания|что напомнить)/i.test(q)) {
+    return { kind: "list_reminders" };
+  }
+
+  const remember = extractRemember(q);
+  if (remember) return { kind: "remember", text: remember };
+
+  const remind = extractReminder(q);
+  if (remind) {
+    return {
+      kind: "remind",
+      text: remind.text,
+      at: remind.at,
+      recurringDaily: remind.recurringDaily,
+      priority: remind.priority,
+    };
+  }
+  return null;
+}
+
+export function formatWhenChita(isoOrDate: string | Date): string {
+  const d = typeof isoOrDate === "string" ? new Date(isoOrDate) : isoOrDate;
+  return new Intl.DateTimeFormat("ru-RU", {
+    timeZone: APP_TZ,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d);
 }
 
 export function parseJarvisMeta(raw: string): JarvisResult {
@@ -183,8 +238,34 @@ export function answerJarvisLocal(
     return { reply: buildJarvisContext(state) };
   }
 
+  if (/^(память|что ты помнишь|что помнишь)/i.test(q)) {
+    const mem = state.memory ?? [];
+    return {
+      reply: mem.length
+        ? `Помню:\n${mem
+            .slice(0, 20)
+            .map((f, i) => `${i + 1}. ${f.text}`)
+            .join("\n")}`
+        : "Память пустая. Скажи: «запомни: …».",
+    };
+  }
+
+  if (/^(напоминания|мои напоминания)/i.test(q)) {
+    const rem = (state.reminders ?? []).filter((r) => !r.done);
+    return {
+      reply: rem.length
+        ? `Активные напоминания:\n${rem
+            .map(
+              (r) =>
+                `· ${formatWhenChita(r.at)} — ${r.text}${r.recurringDaily ? " (ежедневно)" : ""}`,
+            )
+            .join("\n")}`
+        : "Напоминаний нет. Пример: «напомни через 10 минут проверить сборку».",
+    };
+  }
+
   return {
-    reply: `Принял: «${question.trim()}». Пока локальный режим. Подключи LLM-ключ в настройках Jarvis для свободного диалога. Команды: бриф / сон / работа / жизнь / награда / финансы / синк / расход.`,
+    reply: `Принял: «${question.trim()}». Пока локальный режим. Подключи LLM в настройках Jarvis. Команды: бриф / сон / работа / жизнь / награда / финансы / синк / расход / запомни / напомни.`,
     uiMode: detectUiFromQuestion(q),
   };
 }

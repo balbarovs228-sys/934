@@ -13,8 +13,10 @@ import type {
 import { seedState } from "./data/seed";
 import {
   answerJarvisLocal,
+  formatWhenChita,
   morningBrief,
   parseJarvisMeta,
+  parseMemoryCommand,
   type JarvisResult,
 } from "./lib/jarvis";
 import { askJarvisLlm, loadJarvisLlmConfig } from "./lib/jarvisLlm";
@@ -25,6 +27,14 @@ import {
   loadSkladConfig,
   type SkladSyncConfig,
 } from "./lib/skladClient";
+import {
+  addReminder,
+  dueReminders,
+  forgetFact,
+  markReminderDone,
+  rememberFact,
+} from "./lib/memory";
+import { fireReminderNotify } from "./lib/notify";
 
 interface LifeOsStore extends AppState {
   tab: TabId;
@@ -57,6 +67,9 @@ interface LifeOsStore extends AppState {
   bootstrapJarvis: () => void;
   syncCalendar: () => void;
   syncSklad: (cfg?: SkladSyncConfig) => Promise<{ ok: boolean; message: string }>;
+  forgetMemory: (id: string) => void;
+  cancelReminder: (id: string) => void;
+  tickReminders: () => void;
   resetDemo: () => void;
 }
 
@@ -279,9 +292,37 @@ export const useLifeOs = create<LifeOsStore>()(
       askJarvis: async (text) => {
         const trimmed = text.trim();
         if (!trimmed) return;
-        const s = get();
         set({ jarvisThinking: true });
 
+        const memCmd = parseMemoryCommand(trimmed);
+        if (memCmd?.kind === "remember") {
+          set((st) => ({ memory: rememberFact(st.memory ?? [], memCmd.text) }));
+          applyJarvisResult(set, get, trimmed, {
+            reply: `Запомнил: «${memCmd.text}». Спроси «память», чтобы увидеть список.`,
+          });
+          return;
+        }
+        if (memCmd?.kind === "remind") {
+          set((st) => ({
+            reminders: addReminder(
+              st.reminders ?? [],
+              memCmd.text,
+              memCmd.at,
+              memCmd.priority,
+              memCmd.recurringDaily,
+            ),
+          }));
+          applyJarvisResult(set, get, trimmed, {
+            reply: `Ок. Напомню ${formatWhenChita(memCmd.at)}${memCmd.recurringDaily ? " (каждый день)" : ""}: «${memCmd.text}».\nЕсли вкладка открыта — всплывёт здесь; с Telegram — ещё и в бот.`,
+          });
+          return;
+        }
+        if (memCmd?.kind === "list_memory" || memCmd?.kind === "list_reminders") {
+          applyJarvisResult(set, get, trimmed, answerJarvisLocal(trimmed, get()));
+          return;
+        }
+
+        const s = get();
         const llm = loadJarvisLlmConfig();
         try {
           if (llm.enabled && llm.apiKey.trim()) {
@@ -298,6 +339,45 @@ export const useLifeOs = create<LifeOsStore>()(
             reply: `${fallback.reply}\n\n(LLM недоступен: ${err})`,
           });
         }
+      },
+
+      forgetMemory: (id) => {
+        set((s) => ({ memory: forgetFact(s.memory ?? [], id) }));
+      },
+
+      cancelReminder: (id) => {
+        set((s) => ({
+          reminders: (s.reminders ?? []).map((r) =>
+            r.id === id ? { ...r, done: true } : r,
+          ),
+        }));
+      },
+
+      tickReminders: () => {
+        const s = get();
+        const due = dueReminders(s.reminders ?? []);
+        if (!due.length) return;
+
+        let reminders = s.reminders ?? [];
+        const notes: string[] = [];
+        for (const r of due) {
+          fireReminderNotify(r.text, { high: r.priority === "high" });
+          notes.push(`⏰ ${r.text}`);
+          reminders = markReminderDone(reminders, r.id);
+        }
+
+        const at = new Date().toISOString();
+        set({
+          reminders,
+          jarvisLog: [
+            ...s.jarvisLog,
+            {
+              at,
+              role: "jarvis" as const,
+              text: `Напоминание:\n${notes.join("\n")}`,
+            },
+          ].slice(-50),
+        });
       },
 
       bootstrapJarvis: () => {
@@ -377,6 +457,8 @@ export const useLifeOs = create<LifeOsStore>()(
           organism: { ...seedState.organism, date: todayKey(), balanceRub: 7_000 },
           level: 0,
           xp: 0,
+          memory: [],
+          reminders: [],
         };
         set({
           ...fresh,
@@ -397,6 +479,8 @@ export const useLifeOs = create<LifeOsStore>()(
           ...current,
           ...p,
           incomes: Array.isArray(p.incomes) ? p.incomes : [],
+          memory: Array.isArray(p.memory) ? p.memory : [],
+          reminders: Array.isArray(p.reminders) ? p.reminders : [],
         };
       },
       partialize: (s) => {
@@ -417,6 +501,9 @@ export const useLifeOs = create<LifeOsStore>()(
           bootstrapJarvis,
           syncCalendar,
           syncSklad,
+          forgetMemory,
+          cancelReminder,
+          tickReminders,
           resetDemo,
           expenseSheetOpen,
           moneySheetKind,

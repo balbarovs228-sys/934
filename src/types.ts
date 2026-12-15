@@ -109,6 +109,23 @@ export interface Recipe {
   steps: string[];
 }
 
+export interface MemoryFact {
+  id: string;
+  text: string;
+  at: string;
+}
+
+export interface Reminder {
+  id: string;
+  text: string;
+  at: string;
+  priority: "low" | "normal" | "high";
+  recurringDaily: boolean;
+  done: boolean;
+  /** last time we fired notify for this due slot */
+  notifiedAt?: string;
+}
+
 export interface AppState {
   playerName: string;
   level: number;
@@ -125,6 +142,8 @@ export interface AppState {
   fridayClaimedThisWeek: boolean;
   exercises: ExerciseStats;
   recipes: Recipe[];
+  memory: MemoryFact[];
+  reminders: Reminder[];
   jarvisLog: { at: string; role: "jarvis" | "you"; text: string }[];
   uiMode: UiMode;
   sampleData: boolean;

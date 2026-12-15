@@ -6,6 +6,16 @@ import {
   saveJarvisLlmConfig,
   type JarvisLlmConfig,
 } from "../lib/jarvisLlm";
+import {
+  DEFAULT_TELEGRAM,
+  loadTelegramConfig,
+  saveTelegramConfig,
+  testTelegram,
+  type TelegramConfig,
+} from "../lib/telegram";
+import { ensureNotifyPermission } from "../lib/notify";
+import { formatWhenChita } from "../lib/jarvis";
+import { APP_TZ } from "../lib/dates";
 
 export function JarvisView() {
   const jarvisLog = useLifeOs((s) => s.jarvisLog);
@@ -13,13 +23,22 @@ export function JarvisView() {
   const bootstrapJarvis = useLifeOs((s) => s.bootstrapJarvis);
   const thinking = useLifeOs((s) => s.jarvisThinking);
   const uiMode = useLifeOs((s) => s.uiMode);
+  const memory = useLifeOs((s) => s.memory ?? []);
+  const reminders = useLifeOs((s) => s.reminders ?? []);
+  const forgetMemory = useLifeOs((s) => s.forgetMemory);
+  const cancelReminder = useLifeOs((s) => s.cancelReminder);
+
   const [text, setText] = useState("");
-  const [showLlm, setShowLlm] = useState(false);
+  const [panel, setPanel] = useState<"none" | "llm" | "tg" | "mem">("none");
   const [llm, setLlm] = useState<JarvisLlmConfig>(DEFAULT_JARVIS_LLM);
+  const [tg, setTg] = useState<TelegramConfig>(DEFAULT_TELEGRAM);
+  const [tgMsg, setTgMsg] = useState("");
+  const [llmSaved, setLlmSaved] = useState(false);
 
   useEffect(() => {
     bootstrapJarvis();
     setLlm(loadJarvisLlmConfig());
+    setTg(loadTelegramConfig());
   }, [bootstrapJarvis]);
 
   const send = async (value: string) => {
@@ -29,6 +48,8 @@ export function JarvisView() {
     await askJarvis(v);
   };
 
+  const activeReminders = reminders.filter((r) => !r.done);
+
   return (
     <div className="split">
       <section className="panel">
@@ -37,14 +58,15 @@ export function JarvisView() {
         <p className="sub">
           Режим UI: <strong>{uiMode}</strong>
           {llm.enabled && llm.apiKey ? " · LLM on" : " · локальный мозг"}
-          . Меняет экраны, может открыть расход и запустить синк смены.
+          {tg.enabled ? " · Telegram on" : ""}
+          . Память, напоминания, смена экранов.
         </p>
 
         <div className="jarvis-log">
           {jarvisLog.map((m, i) => (
             <div key={`${m.at}-${i}`} className={`bubble ${m.role}`}>
               <div className="who">{m.role === "jarvis" ? "Jarvis" : "You"}</div>
-              <div>{m.text}</div>
+              <div style={{ whiteSpace: "pre-wrap" }}>{m.text}</div>
             </div>
           ))}
           {thinking && (
@@ -65,7 +87,7 @@ export function JarvisView() {
           <input
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Скажи Jarvis…"
+            placeholder="запомни… / напомни через 10 мин… / бриф"
             disabled={thinking}
           />
           <button className="btn primary" type="submit" disabled={thinking}>
@@ -76,6 +98,8 @@ export function JarvisView() {
         <div className="btn-row">
           {[
             "Бриф",
+            "Память",
+            "Напоминания",
             "Сон",
             "Работа",
             "Жизнь",
@@ -83,7 +107,6 @@ export function JarvisView() {
             "Финансы",
             "Синк",
             "Расход",
-            "Сброс",
           ].map((q) => (
             <button
               key={q}
@@ -98,27 +121,65 @@ export function JarvisView() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => setShowLlm((v) => !v)}
+            onClick={() => setPanel((p) => (p === "llm" ? "none" : "llm"))}
           >
-            {showLlm ? "Скрыть LLM" : "LLM настройки"}
+            {panel === "llm" ? "Скрыть LLM" : "LLM настройка"}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setPanel((p) => (p === "tg" ? "none" : "tg"))}
+          >
+            {panel === "tg" ? "Скрыть TG" : "Telegram"}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setPanel((p) => (p === "mem" ? "none" : "mem"))}
+          >
+            {panel === "mem" ? "Скрыть списки" : "Память / напоминания"}
           </button>
         </div>
       </section>
 
-      {showLlm && (
+      {panel === "llm" && (
         <section className="panel">
-          <div className="section-label">LLM · опционально</div>
+          <div className="section-label">LLM · пошагово</div>
           <h2>Свободный диалог</h2>
-          <p className="sub">
-            OpenAI-compatible API (OpenRouter / OpenAI). Ключ только в этом
-            браузере, на GitHub не уходит.
+          <ol className="setup-steps">
+            <li>
+              Открой{" "}
+              <a
+                href="https://openrouter.ai/keys"
+                target="_blank"
+                rel="noreferrer"
+              >
+                openrouter.ai/keys
+              </a>{" "}
+              → Create API Key.
+            </li>
+            <li>Скопируй ключ (начинается с sk-or-…).</li>
+            <li>Вставь ниже, включи LLM, нажми «Сохранить и проверить».</li>
+            <li>
+              Модель по умолчанию: <code>openai/gpt-4o-mini</code> (дешёвая).
+              Можно сменить на любую OpenRouter.
+            </li>
+            <li>
+              Ключ хранится только в этом браузере (localStorage), на GitHub не
+              уходит.
+            </li>
+          </ol>
+          <p className="sub" style={{ marginTop: 8 }}>
+            Альтернатива: OpenAI — Base URL{" "}
+            <code>https://api.openai.com/v1</code>, модель{" "}
+            <code>gpt-4o-mini</code>.
           </p>
           <label
             style={{
               display: "flex",
               gap: 8,
               alignItems: "center",
-              marginBottom: 12,
+              margin: "12px 0",
               color: "var(--muted)",
             }}
           >
@@ -144,7 +205,7 @@ export function JarvisView() {
                 type="password"
                 value={llm.apiKey}
                 onChange={(e) => setLlm({ ...llm, apiKey: e.target.value })}
-                placeholder="sk-…"
+                placeholder="sk-or-…"
                 autoComplete="off"
               />
             </div>
@@ -163,12 +224,163 @@ export function JarvisView() {
               type="button"
               onClick={() => {
                 saveJarvisLlmConfig(llm);
+                setLlmSaved(true);
                 void send("Привет, Jarvis");
               }}
             >
               Сохранить и проверить
             </button>
           </div>
+          {llmSaved && (
+            <p className="sub" style={{ marginTop: 8 }}>
+              Сохранено. Если LLM on — ответ придёт от модели; иначе локальный
+              мозг.
+            </p>
+          )}
+        </section>
+      )}
+
+      {panel === "tg" && (
+        <section className="panel">
+          <div className="section-label">Telegram · критичные алерты</div>
+          <h2>Уведомления в бот</h2>
+          <ol className="setup-steps">
+            <li>
+              В Telegram найди <code>@BotFather</code> → /newbot → получи{" "}
+              <strong>token</strong>.
+            </li>
+            <li>
+              Напиши своему боту любое сообщение (иначе chat id не появится).
+            </li>
+            <li>
+              Chat id: через <code>@userinfobot</code> или открой в браузере{" "}
+              <code>
+                https://api.telegram.org/bot&lt;TOKEN&gt;/getUpdates
+              </code>{" "}
+              → поле <code>chat.id</code>.
+            </li>
+            <li>Вставь token + chat id ниже → Тест.</li>
+            <li>
+              Разреши уведомления браузера — они срабатывают, пока вкладка Life
+              OS открыта ({APP_TZ}).
+            </li>
+          </ol>
+          <label
+            style={{
+              display: "flex",
+              gap: 8,
+              alignItems: "center",
+              margin: "12px 0",
+              color: "var(--muted)",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={tg.enabled}
+              onChange={(e) => setTg({ ...tg, enabled: e.target.checked })}
+            />
+            Включить Telegram
+          </label>
+          <div className="fields">
+            <div className="field" style={{ gridColumn: "1 / -1" }}>
+              <label>Bot token</label>
+              <input
+                type="password"
+                value={tg.botToken}
+                onChange={(e) => setTg({ ...tg, botToken: e.target.value })}
+                placeholder="123456:ABC…"
+                autoComplete="off"
+              />
+            </div>
+            <div className="field" style={{ gridColumn: "1 / -1" }}>
+              <label>Chat id</label>
+              <input
+                value={tg.chatId}
+                onChange={(e) => setTg({ ...tg, chatId: e.target.value })}
+                placeholder="123456789"
+              />
+            </div>
+          </div>
+          <div className="btn-row">
+            <button
+              className="btn primary"
+              type="button"
+              onClick={async () => {
+                saveTelegramConfig(tg);
+                await ensureNotifyPermission();
+                setTgMsg(await testTelegram(tg));
+              }}
+            >
+              Сохранить и тест
+            </button>
+            <button
+              className="btn secondary"
+              type="button"
+              onClick={() => void ensureNotifyPermission()}
+            >
+              Разрешить уведомления браузера
+            </button>
+          </div>
+          {tgMsg && (
+            <p className="sub" style={{ marginTop: 8 }}>
+              {tgMsg}
+            </p>
+          )}
+        </section>
+      )}
+
+      {panel === "mem" && (
+        <section className="panel">
+          <div className="section-label">Память и напоминания</div>
+          <h2>Что Jarvis держит</h2>
+          <p className="sub">
+            Примеры: «запомни: зарплата 15-го», «напомни через 10 минут
+            проверить сборку», «напомни завтра в 9:00 зарядка», «напомни каждый
+            день в 22:00 без сигарет».
+          </p>
+
+          <h3 className="mem-h">Память ({memory.length})</h3>
+          {memory.length === 0 ? (
+            <p className="sub">Пусто</p>
+          ) : (
+            <ul className="mem-list">
+              {memory.map((f) => (
+                <li key={f.id}>
+                  <span>{f.text}</span>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => forgetMemory(f.id)}
+                  >
+                    Забыть
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <h3 className="mem-h">Напоминания ({activeReminders.length})</h3>
+          {activeReminders.length === 0 ? (
+            <p className="sub">Нет активных</p>
+          ) : (
+            <ul className="mem-list">
+              {activeReminders.map((r) => (
+                <li key={r.id}>
+                  <span>
+                    <strong>{formatWhenChita(r.at)}</strong>
+                    {r.recurringDaily ? " · ежедневно" : ""} — {r.text}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => cancelReminder(r.id)}
+                  >
+                    Отмена
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       )}
     </div>
