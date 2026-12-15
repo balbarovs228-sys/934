@@ -3,7 +3,12 @@ import { APP_TZ, nowDateLabel, nowTimeLabel } from "./dates";
 import { buildSystemOffers } from "./rewards";
 import { buildJarvisContext } from "./jarvisContext";
 
-export type JarvisAction = "none" | "open_expense" | "sync_sklad" | "refresh_rewards";
+export type JarvisAction =
+  | "none"
+  | "open_expense"
+  | "open_income"
+  | "sync_sklad"
+  | "refresh_rewards";
 
 export type JarvisResult = {
   reply: string;
@@ -62,7 +67,7 @@ export function parseJarvisMeta(raw: string): JarvisResult {
   }
 
   const actMatch = raw.match(
-    /\[ACTION:(none|open_expense|sync_sklad|refresh_rewards)\]/i,
+    /\[ACTION:(none|open_expense|open_income|sync_sklad|refresh_rewards)\]/i,
   );
   if (actMatch) {
     action = actMatch[1].toLowerCase() as JarvisAction;
@@ -107,6 +112,14 @@ export function answerJarvisLocal(
     };
   }
 
+  if (/приход|зарплат|зп\b|аванс|доход/.test(q)) {
+    return {
+      uiMode: "focus-finance",
+      action: "open_income",
+      reply: `Открываю приход. Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽. Можно зачислить ЗП или подработку.`,
+    };
+  }
+
   if (/расход|кошел|уведомл/.test(q) && !/баланс|трат/.test(q)) {
     return {
       uiMode: "focus-finance",
@@ -141,9 +154,10 @@ export function answerJarvisLocal(
   }
   if (ui === "focus-finance") {
     const spent = state.expenses.reduce((s, e) => s + e.amount, 0);
+    const earned = (state.incomes ?? []).reduce((s, e) => s + e.amount, 0);
     return {
       uiMode: ui,
-      reply: `Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽. В ленте трат ${spent.toLocaleString("ru-RU")} ₽. Скажи «расход» — открою шторку.`,
+      reply: `Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽. Приход ${earned.toLocaleString("ru-RU")} ₽ · расход ${spent.toLocaleString("ru-RU")} ₽. Скажи «приход» или «расход».`,
     };
   }
   if (ui === "focus-life") {

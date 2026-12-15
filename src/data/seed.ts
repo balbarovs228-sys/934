@@ -43,6 +43,7 @@ export const seedState: AppState = {
     topSku: [],
   },
   expenses: [],
+  incomes: [],
   plannedExpenses: [],
   quests: [
     {

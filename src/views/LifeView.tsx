@@ -3,6 +3,7 @@ import { useLifeOs } from "../store";
 
 export function LifeView() {
   const expenses = useLifeOs((s) => s.expenses);
+  const incomes = useLifeOs((s) => s.incomes ?? []);
   const planned = useLifeOs((s) => s.plannedExpenses);
   const balance = useLifeOs((s) => s.organism.balanceRub);
   const quests = useLifeOs((s) => s.quests);
@@ -13,6 +14,9 @@ export function LifeView() {
   const bumpCigarettes = useLifeOs((s) => s.bumpCigarettes);
   const setExercise = useLifeOs((s) => s.setExercise);
   const openExpenseSheet = useLifeOs((s) => s.openExpenseSheet);
+  const openIncomeSheet = useLifeOs((s) => s.openIncomeSheet);
+  const incomeSum = incomes.reduce((s, i) => s + i.amount, 0);
+  const expenseSum = expenses.reduce((s, e) => s + e.amount, 0);
   const claimReward = useLifeOs((s) => s.claimReward);
   const uiMode = useLifeOs((s) => s.uiMode);
 
@@ -112,12 +116,38 @@ export function LifeView() {
             <div className="section-label">Финансы</div>
             <h2>Кошелёк</h2>
             <p className="sub">
-              Баланс {balance.toLocaleString("ru-RU")} ₽
+              Баланс {balance.toLocaleString("ru-RU")} ₽ · приход{" "}
+              {incomeSum.toLocaleString("ru-RU")} · расход{" "}
+              {expenseSum.toLocaleString("ru-RU")}
             </p>
             <div className="btn-row">
-              <button className="btn play" onClick={openExpenseSheet}>
-                + расход (шторка телефона)
+              <button className="btn play" onClick={openIncomeSheet}>
+                + приход (ЗП)
               </button>
+              <button className="btn secondary" onClick={openExpenseSheet}>
+                + расход
+              </button>
+            </div>
+            <div className="section-label" style={{ marginTop: 16 }}>
+              Приходы
+            </div>
+            <div className="list">
+              {incomes.length === 0 && (
+                <p className="sub">Пока пусто — добавь ЗП или подработку.</p>
+              )}
+              {incomes.slice(0, 6).map((e) => (
+                <div className="row-card" key={e.id}>
+                  <div>
+                    <div>{e.title}</div>
+                    <div className="sub" style={{ margin: 0 }}>
+                      {e.category}
+                    </div>
+                  </div>
+                  <strong style={{ color: "var(--accent)" }}>
+                    +{e.amount.toLocaleString("ru-RU")} ₽
+                  </strong>
+                </div>
+              ))}
             </div>
             <div className="section-label" style={{ marginTop: 16 }}>
               Траты
@@ -136,7 +166,7 @@ export function LifeView() {
               ))}
             </div>
             <div className="section-label" style={{ marginTop: 16 }}>
-              Планируемые
+              Планируемые расходы
             </div>
             <div className="list">
               {planned.map((e) => (

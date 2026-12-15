@@ -17,6 +17,15 @@ export type ExpenseCategory =
   | "здоровье"
   | "другое";
 
+export type IncomeCategory =
+  | "зарплата"
+  | "подработка"
+  | "подарок"
+  | "возврат"
+  | "другое";
+
+export type MoneySheetKind = "expense" | "income";
+
 export interface Expense {
   id: string;
   at: string;
@@ -24,6 +33,14 @@ export interface Expense {
   amount: number;
   category: ExpenseCategory;
   planned?: boolean;
+}
+
+export interface Income {
+  id: string;
+  at: string;
+  title: string;
+  amount: number;
+  category: IncomeCategory;
 }
 
 export interface OrganismSnapshot {
@@ -99,6 +116,7 @@ export interface AppState {
   organism: OrganismSnapshot;
   shift: ShiftAnalytics;
   expenses: Expense[];
+  incomes: Income[];
   plannedExpenses: Expense[];
   quests: Quest[];
   rewardOffers: RewardOffer[];

@@ -9,12 +9,13 @@ export function buildJarvisContext(state: AppState): string {
     .map((o) => `- ${o.title} (${o.source}): ${o.reason}`)
     .join("\n");
   const spent = state.expenses.reduce((s, e) => s + e.amount, 0);
+  const earned = (state.incomes ?? []).reduce((s, e) => s + e.amount, 0);
 
   return [
     `Время: ${nowTimeLabel()} · ${nowDateLabel()} (${APP_TZ})`,
     `Игрок: lvl ${state.level}, XP ${state.xp}/100, UI mode: ${state.uiMode}`,
     `Сон: ${state.organism.sleepHours}/${state.organism.sleepTarget} ч`,
-    `Баланс: ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽ · трат в ленте: ${spent.toLocaleString("ru-RU")} ₽`,
+    `Баланс: ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽ · приход: ${earned.toLocaleString("ru-RU")} ₽ · расход: ${spent.toLocaleString("ru-RU")} ₽`,
     `Смена sklad: заказы ${state.shift.today.orders}, собрано ${state.shift.today.assembled}, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽, просрочено ${state.shift.today.overdue}, sample=${state.shift.sample}`,
     `Последний синк sklad: ${state.skladLastSyncAt ?? "нет"}`,
     smoke
@@ -37,6 +38,6 @@ export const JARVIS_SYSTEM = `Ты Jarvis — спокойный, точный �
 В КОНЦЕ ответа, с новой строки, добавь ровно одну служебную метку:
 [UI:default] или [UI:focus-sleep] или [UI:focus-work] или [UI:focus-life] или [UI:focus-reward] или [UI:focus-finance]
 И при необходимости одно действие:
-[ACTION:none] или [ACTION:open_expense] или [ACTION:sync_sklad] или [ACTION:refresh_rewards]
+[ACTION:none] или [ACTION:open_expense] или [ACTION:open_income] или [ACTION:sync_sklad] или [ACTION:refresh_rewards]
 
 Метки пользователь не должен «видеть» как инструкцию — они служебные, но можешь писать их явно в конце.`;

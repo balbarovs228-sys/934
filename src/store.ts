@@ -1,6 +1,15 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { AppState, Expense, ExpenseCategory, TabId, UiMode } from "./types";
+import type {
+  AppState,
+  Expense,
+  ExpenseCategory,
+  Income,
+  IncomeCategory,
+  MoneySheetKind,
+  TabId,
+  UiMode,
+} from "./types";
 import { seedState } from "./data/seed";
 import {
   answerJarvisLocal,
@@ -20,6 +29,7 @@ import {
 interface LifeOsStore extends AppState {
   tab: TabId;
   expenseSheetOpen: boolean;
+  moneySheetKind: MoneySheetKind;
   skladSyncing: boolean;
   jarvisThinking: boolean;
   setTab: (tab: TabId) => void;
@@ -28,12 +38,18 @@ interface LifeOsStore extends AppState {
   bumpCigarettes: (delta: number) => void;
   setExercise: (field: "pushups" | "steps" | "workoutsThisWeek", value: number) => void;
   openExpenseSheet: () => void;
+  openIncomeSheet: () => void;
   closeExpenseSheet: () => void;
   addExpense: (input: {
     title: string;
     amount: number;
     category: ExpenseCategory;
     planned?: boolean;
+  }) => void;
+  addIncome: (input: {
+    title: string;
+    amount: number;
+    category: IncomeCategory;
   }) => void;
   claimReward: (id: string) => { ok: boolean; message: string };
   refreshOffers: () => void;
@@ -76,7 +92,14 @@ function applyJarvisResult(
     if (result.uiMode === "focus-sleep") patch.tab = "home";
   }
 
-  if (result.action === "open_expense") patch.expenseSheetOpen = true;
+  if (result.action === "open_expense") {
+    patch.expenseSheetOpen = true;
+    patch.moneySheetKind = "expense";
+  }
+  if (result.action === "open_income") {
+    patch.expenseSheetOpen = true;
+    patch.moneySheetKind = "income";
+  }
   if (result.action === "refresh_rewards") {
     patch.rewardOffers = buildSystemOffers(s);
   }
@@ -94,6 +117,7 @@ export const useLifeOs = create<LifeOsStore>()(
       ...seedState,
       tab: "home",
       expenseSheetOpen: false,
+      moneySheetKind: "expense",
       skladSyncing: false,
       jarvisThinking: false,
 
@@ -148,7 +172,10 @@ export const useLifeOs = create<LifeOsStore>()(
         get().refreshOffers();
       },
 
-      openExpenseSheet: () => set({ expenseSheetOpen: true }),
+      openExpenseSheet: () =>
+        set({ expenseSheetOpen: true, moneySheetKind: "expense" }),
+      openIncomeSheet: () =>
+        set({ expenseSheetOpen: true, moneySheetKind: "income" }),
       closeExpenseSheet: () => set({ expenseSheetOpen: false }),
 
       addExpense: ({ title, amount, category, planned }) => {
@@ -173,6 +200,25 @@ export const useLifeOs = create<LifeOsStore>()(
             },
           };
         });
+        set({ expenseSheetOpen: false });
+      },
+
+      addIncome: ({ title, amount, category }) => {
+        if (!title.trim() || !Number.isFinite(amount) || amount <= 0) return;
+        const row: Income = {
+          id: `inc-${Date.now()}`,
+          at: new Date().toISOString(),
+          title: title.trim(),
+          amount,
+          category,
+        };
+        set((s) => ({
+          incomes: [row, ...(s.incomes ?? [])],
+          organism: {
+            ...s.organism,
+            balanceRub: s.organism.balanceRub + amount,
+          },
+        }));
         set({ expenseSheetOpen: false });
       },
 
@@ -345,6 +391,14 @@ export const useLifeOs = create<LifeOsStore>()(
     }),
     {
       name: "life-os-v3",
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<AppState>;
+        return {
+          ...current,
+          ...p,
+          incomes: Array.isArray(p.incomes) ? p.incomes : [],
+        };
+      },
       partialize: (s) => {
         const {
           setTab,
@@ -353,8 +407,10 @@ export const useLifeOs = create<LifeOsStore>()(
           bumpCigarettes,
           setExercise,
           openExpenseSheet,
+          openIncomeSheet,
           closeExpenseSheet,
           addExpense,
+          addIncome,
           claimReward,
           refreshOffers,
           askJarvis,
@@ -363,6 +419,7 @@ export const useLifeOs = create<LifeOsStore>()(
           syncSklad,
           resetDemo,
           expenseSheetOpen,
+          moneySheetKind,
           skladSyncing,
           jarvisThinking,
           ...rest
