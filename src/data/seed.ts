@@ -86,6 +86,8 @@ export const seedState: AppState = {
       steps: ["Рис", "Курица на сковороде", "Собрать боул"],
     },
   ],
+  memory: [],
+  reminders: [],
   jarvisLog: [],
   skladLastSyncAt: null,
   skladLastError: null,

@@ -26,6 +26,7 @@ export default function App() {
   const bootstrapJarvis = useLifeOs((s) => s.bootstrapJarvis);
   const refreshOffers = useLifeOs((s) => s.refreshOffers);
   const syncCalendar = useLifeOs((s) => s.syncCalendar);
+  const tickReminders = useLifeOs((s) => s.tickReminders);
   const resetDemo = useLifeOs((s) => s.resetDemo);
   const [clock, setClock] = useState(() => ({
     date: nowDateLabel(),
@@ -36,12 +37,17 @@ export default function App() {
     syncCalendar();
     bootstrapJarvis();
     refreshOffers();
+    tickReminders();
     const id = window.setInterval(() => {
       setClock({ date: nowDateLabel(), time: nowTimeLabel() });
       syncCalendar();
     }, 1000);
-    return () => window.clearInterval(id);
-  }, [bootstrapJarvis, refreshOffers, syncCalendar]);
+    const remId = window.setInterval(() => tickReminders(), 15_000);
+    return () => {
+      window.clearInterval(id);
+      window.clearInterval(remId);
+    };
+  }, [bootstrapJarvis, refreshOffers, syncCalendar, tickReminders]);
 
   return (
     <div className={`shell mode-${uiMode}`}>

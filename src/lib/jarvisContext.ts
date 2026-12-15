@@ -24,6 +24,19 @@ export function buildJarvisContext(state: AppState): string {
     `Спорт: отжимания ${state.exercises.pushups}, шаги ${state.exercises.steps}, тренировок/нед ${state.exercises.workoutsThisWeek}`,
     `Награды сейчас:\n${offers || "- нет"}`,
     `Пятничный бюджет: ${state.fridayBudgetRub} ₽ · claimedThisWeek=${state.fridayClaimedThisWeek}`,
+    `Память Jarvis (${(state.memory ?? []).length}):\n${
+      (state.memory ?? [])
+        .slice(0, 12)
+        .map((f) => `- ${f.text}`)
+        .join("\n") || "- пусто"
+    }`,
+    `Напоминания активные:\n${
+      (state.reminders ?? [])
+        .filter((r) => !r.done)
+        .slice(0, 8)
+        .map((r) => `- ${r.at}: ${r.text}${r.recurringDaily ? " (ежедневно)" : ""}`)
+        .join("\n") || "- нет"
+    }`,
   ].join("\n");
 }
 
@@ -34,6 +47,7 @@ export const JARVIS_SYSTEM = `Ты Jarvis — спокойный, точный �
 - Не выдумывай цифры — опирайся только на CONTEXT.
 - Мотивация без стыда. Награды — разрешения, не «баллы ради баллов».
 - Если просят открыть раздел — переключи UI.
+- Команды «запомни …» и «напомни …» обрабатывает приложение само — не имитируй их, если уже есть CONTEXT.
 
 В КОНЦЕ ответа, с новой строки, добавь ровно одну служебную метку:
 [UI:default] или [UI:focus-sleep] или [UI:focus-work] или [UI:focus-life] или [UI:focus-reward] или [UI:focus-finance]
