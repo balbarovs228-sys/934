@@ -19,8 +19,29 @@ const incomeCats: IncomeCategory[] = [
   "другое",
 ];
 
+/** Digits + optional comma/dot; empty stays empty so 0 is not forced in. */
+function sanitizeAmountInput(raw: string): string {
+  const cleaned = raw.replace(/[^\d.,]/g, "");
+  const sep = cleaned.search(/[.,]/);
+  if (sep === -1) return cleaned.replace(/^0+(?=\d)/, "");
+  const intPart = cleaned.slice(0, sep).replace(/^0+(?=\d)/, "");
+  const frac = cleaned.slice(sep + 1).replace(/[.,]/g, "").slice(0, 2);
+  return `${intPart || "0"}${cleaned[sep]}${frac}`;
+}
+
+function parseAmount(raw: string): number {
+  const n = Number(raw.replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : NaN;
+}
+
 export function ExpenseSheet() {
   const open = useLifeOs((s) => s.expenseSheetOpen);
+  const kind = useLifeOs((s) => s.moneySheetKind);
+  if (!open) return null;
+  return <MoneySheet key={kind} />;
+}
+
+function MoneySheet() {
   const kind = useLifeOs((s) => s.moneySheetKind);
   const closeExpenseSheet = useLifeOs((s) => s.closeExpenseSheet);
   const addExpense = useLifeOs((s) => s.addExpense);
@@ -29,16 +50,34 @@ export function ExpenseSheet() {
   const openIncomeSheet = useLifeOs((s) => s.openIncomeSheet);
 
   const [title, setTitle] = useState("");
-  const [amount, setAmount] = useState(kind === "income" ? 50000 : 300);
+  const [amount, setAmount] = useState("");
   const [expenseCategory, setExpenseCategory] =
     useState<ExpenseCategory>("еда");
   const [incomeCategory, setIncomeCategory] =
     useState<IncomeCategory>("зарплата");
   const [planned, setPlanned] = useState(false);
 
-  if (!open) return null;
-
   const isIncome = kind === "income";
+  const parsed = parseAmount(amount);
+  const canSave = Boolean(title.trim()) && Number.isFinite(parsed) && parsed > 0;
+
+  const save = () => {
+    if (!canSave) return;
+    if (isIncome) {
+      addIncome({
+        title,
+        amount: parsed,
+        category: incomeCategory,
+      });
+    } else {
+      addExpense({
+        title,
+        amount: parsed,
+        category: expenseCategory,
+        planned,
+      });
+    }
+  };
 
   return (
     <div className="sheet-backdrop" onClick={closeExpenseSheet}>
@@ -70,120 +109,108 @@ export function ExpenseSheet() {
           <button
             type="button"
             className={`btn ${isIncome ? "primary" : "secondary"}`}
-            onClick={() => {
-              openIncomeSheet();
-              setAmount(50000);
-              setTitle("");
-            }}
+            onClick={openIncomeSheet}
           >
             Приход
           </button>
         </div>
 
-        <div className="fields" style={{ marginTop: 12 }}>
-          <div className="field" style={{ gridColumn: "1 / -1" }}>
-            <label>Название</label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={
-                isIncome ? "Зарплата / аванс / фриланс" : "Кофе / такси / продукты"
-              }
-              autoFocus
-            />
-          </div>
-          <div className="field">
-            <label>Сумма ₽</label>
-            <input
-              type="number"
-              min={1}
-              value={amount}
-              onChange={(e) => setAmount(Number(e.target.value) || 0)}
-            />
-          </div>
-          <div className="field">
-            <label>Категория</label>
-            {isIncome ? (
-              <select
-                value={incomeCategory}
-                onChange={(e) =>
-                  setIncomeCategory(e.target.value as IncomeCategory)
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <div className="fields" style={{ marginTop: 12 }}>
+            <div className="field" style={{ gridColumn: "1 / -1" }}>
+              <label>Название</label>
+              <input
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder={
+                  isIncome
+                    ? "Зарплата / аванс / фриланс"
+                    : "Кофе / такси / продукты"
                 }
-              >
-                {incomeCats.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <select
-                value={expenseCategory}
-                onChange={(e) =>
-                  setExpenseCategory(e.target.value as ExpenseCategory)
-                }
-              >
-                {expenseCats.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            )}
+                autoFocus
+              />
+            </div>
+            <div className="field">
+              <label>Сумма ₽</label>
+              <input
+                type="text"
+                inputMode="decimal"
+                autoComplete="off"
+                value={amount}
+                placeholder="1500"
+                onChange={(e) => setAmount(sanitizeAmountInput(e.target.value))}
+                onFocus={(e) => e.target.select()}
+              />
+            </div>
+            <div className="field">
+              <label>Категория</label>
+              {isIncome ? (
+                <select
+                  value={incomeCategory}
+                  onChange={(e) =>
+                    setIncomeCategory(e.target.value as IncomeCategory)
+                  }
+                >
+                  {incomeCats.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <select
+                  value={expenseCategory}
+                  onChange={(e) =>
+                    setExpenseCategory(e.target.value as ExpenseCategory)
+                  }
+                >
+                  {expenseCats.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
-        </div>
 
-        {!isIncome && (
-          <label
-            style={{
-              display: "flex",
-              gap: 8,
-              alignItems: "center",
-              marginTop: 12,
-              color: "var(--muted)",
-            }}
-          >
-            <input
-              type="checkbox"
-              checked={planned}
-              onChange={(e) => setPlanned(e.target.checked)}
-            />
-            Планируемый расход (не списывать с баланса сейчас)
-          </label>
-        )}
+          {!isIncome && (
+            <label
+              style={{
+                display: "flex",
+                gap: 8,
+                alignItems: "center",
+                marginTop: 12,
+                color: "var(--muted)",
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={planned}
+                onChange={(e) => setPlanned(e.target.checked)}
+              />
+              Планируемый расход (не списывать с баланса сейчас)
+            </label>
+          )}
 
-        <div className="btn-row">
-          <button className="btn secondary" onClick={closeExpenseSheet}>
-            Отмена
-          </button>
-          <button
-            className="btn primary"
-            onClick={() => {
-              if (isIncome) {
-                addIncome({
-                  title,
-                  amount,
-                  category: incomeCategory,
-                });
-                setTitle("");
-                setAmount(50000);
-                setIncomeCategory("зарплата");
-              } else {
-                addExpense({
-                  title,
-                  amount,
-                  category: expenseCategory,
-                  planned,
-                });
-                setTitle("");
-                setAmount(300);
-                setPlanned(false);
-              }
-            }}
-          >
-            {isIncome ? "Зачислить" : "Сохранить"}
-          </button>
-        </div>
+          <div className="btn-row">
+            <button
+              className="btn secondary"
+              type="button"
+              onClick={closeExpenseSheet}
+            >
+              Отмена
+            </button>
+            <button className="btn primary" type="submit" disabled={!canSave}>
+              {isIncome ? "Зачислить" : "Сохранить"}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
