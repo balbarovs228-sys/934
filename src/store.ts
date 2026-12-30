@@ -91,17 +91,9 @@ function applyJarvisResult(
     jarvisThinking: false,
   };
 
-  if (result.uiMode) {
+  // Chat stays on the Jarvis screen. UI mode changes only for explicit section commands.
+  if (result.uiMode && /^(сон|работа|жизнь|награда|финансы|сброс|домой|бриф)\b/i.test(userText.trim())) {
     patch.uiMode = result.uiMode;
-    if (result.uiMode === "focus-work") patch.tab = "work";
-    if (
-      result.uiMode === "focus-life" ||
-      result.uiMode === "focus-reward" ||
-      result.uiMode === "focus-finance"
-    ) {
-      patch.tab = "life";
-    }
-    if (result.uiMode === "focus-sleep") patch.tab = "home";
   }
 
   if (result.action === "open_expense") {

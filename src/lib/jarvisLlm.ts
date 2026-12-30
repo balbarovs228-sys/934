@@ -30,7 +30,9 @@ export function loadJarvisLlmConfig(): JarvisLlmConfig {
     const raw = localStorage.getItem("life-os-jarvis-llm");
     if (!raw) return { ...DEFAULT_JARVIS_LLM };
     const parsed = { ...DEFAULT_JARVIS_LLM, ...JSON.parse(raw) };
-    return { ...parsed, model: migrateModel(parsed.model || "") };
+    const next = { ...parsed, model: migrateModel(parsed.model || "") };
+    if (next.model !== parsed.model) saveJarvisLlmConfig(next);
+    return next;
   } catch {
     return { ...DEFAULT_JARVIS_LLM };
   }

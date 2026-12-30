@@ -432,6 +432,19 @@ code {
   background: #0a1220;
   color: var(--text);
   padding: 12px 14px;
+  font-size: 16px;
+}
+@media (max-width: 720px) {
+  .jarvis-log {
+    max-height: min(48vh, 420px);
+  }
+  .composer {
+    position: sticky;
+    bottom: 78px;
+    z-index: 5;
+    padding: 8px 0;
+    background: linear-gradient(180deg, transparent, #070b14 28%);
+  }
 }
 .fields {
   display: grid;

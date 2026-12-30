@@ -43,8 +43,10 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
+  font-size: 16px;
 }
 
 button {
