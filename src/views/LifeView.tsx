@@ -17,15 +17,10 @@ export function LifeView() {
   const incomeSum = incomes.reduce((s, i) => s + i.amount, 0);
   const expenseSum = expenses.reduce((s, e) => s + e.amount, 0);
   const claimReward = useLifeOs((s) => s.claimReward);
-  const uiMode = useLifeOs((s) => s.uiMode);
   const level = useLifeOs((s) => s.level);
 
   const [flash, setFlash] = useState<string | null>(null);
 
-  const showFinance =
-    uiMode === "default" || uiMode === "focus-finance" || uiMode === "focus-life";
-  const showReward =
-    uiMode === "default" || uiMode === "focus-reward" || uiMode === "focus-life";
   const levelOffers = offers.filter((o) => o.source === "level");
   const dayOffers = offers.filter((o) => o.source !== "level");
   const pendingLevel = levelOffers.filter((o) => !claimed.includes(o.id));
@@ -39,14 +34,13 @@ export function LifeView() {
         уведомление на телефоне.
       </div>
 
-      {showReward && (
-        <>
+      <>
           <section className="panel play">
             <div className="section-label">Награды · уровень {level}</div>
             <h2>Лут за уровень</h2>
             <p className="sub">
-              За каждый уровень, за каждые 5 и за каждые 10. Уже открытые можно
-              забрать сейчас.
+              За каждый уровень — 5 000 ₽, за каждые 5 — 10 000 ₽, за каждые 10 —
+              15 000 ₽ на себя. Деньги сразу падают на баланс.
             </p>
             <div className="list">
               {pendingLevel.length === 0 && (
@@ -124,11 +118,9 @@ export function LifeView() {
               })}
             </div>
           </section>
-        </>
-      )}
+      </>
 
-      {showFinance && (
-        <div className="grid-2">
+      <div className="grid-2">
           <section className="panel play">
             <div className="section-label">Финансы</div>
             <h2>Кошелёк</h2>
@@ -253,8 +245,7 @@ export function LifeView() {
               </div>
             </section>
           </div>
-        </div>
-      )}
+      </div>
     </div>
   );
 }
