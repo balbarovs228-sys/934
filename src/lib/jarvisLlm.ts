@@ -15,11 +15,22 @@ export const DEFAULT_JARVIS_LLM: JarvisLlmConfig = {
   model: "openai/gpt-4o-mini",
 };
 
+/** Groq retired these ids for free/developer keys on 2026-08-16. */
+const RETIRED_GROQ_MODELS: Record<string, string> = {
+  "llama-3.3-70b-versatile": "openai/gpt-oss-20b",
+  "llama-3.1-8b-instant": "openai/gpt-oss-20b",
+};
+
+function migrateModel(model: string): string {
+  return RETIRED_GROQ_MODELS[model.trim()] ?? model;
+}
+
 export function loadJarvisLlmConfig(): JarvisLlmConfig {
   try {
     const raw = localStorage.getItem("life-os-jarvis-llm");
     if (!raw) return { ...DEFAULT_JARVIS_LLM };
-    return { ...DEFAULT_JARVIS_LLM, ...JSON.parse(raw) };
+    const parsed = { ...DEFAULT_JARVIS_LLM, ...JSON.parse(raw) };
+    return { ...parsed, model: migrateModel(parsed.model || "") };
   } catch {
     return { ...DEFAULT_JARVIS_LLM };
   }
@@ -56,6 +67,18 @@ export async function askJarvisLlm(
   }
   messages.push({ role: "user", content: question });
 
+  const model = migrateModel(cfg.model.trim() || DEFAULT_JARVIS_LLM.model);
+  const isGroq = base.includes("api.groq.com");
+  const body: Record<string, unknown> = {
+    model,
+    temperature: 0.4,
+    max_tokens: 2048,
+    messages,
+  };
+  if (isGroq && model.includes("gpt-oss")) {
+    body.reasoning_effort = "low";
+  }
+
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     headers: {
@@ -64,11 +87,7 @@ export async function askJarvisLlm(
       "HTTP-Referer": "https://balbarovs228-sys.github.io/934/",
       "X-Title": "Life OS Jarvis",
     },
-    body: JSON.stringify({
-      model: cfg.model.trim() || DEFAULT_JARVIS_LLM.model,
-      temperature: 0.4,
-      messages,
-    }),
+    body: JSON.stringify(body),
   });
 
   if (!res.ok) {
@@ -77,9 +96,12 @@ export async function askJarvisLlm(
   }
 
   const data = (await res.json()) as {
-    choices?: { message?: { content?: string } }[];
+    choices?: { message?: { content?: string | { text?: string }[] } }[];
   };
-  const content = data.choices?.[0]?.message?.content?.trim();
+  const rawContent = data.choices?.[0]?.message?.content;
+  const content = Array.isArray(rawContent)
+    ? rawContent.map((part) => part.text ?? "").join("").trim()
+    : rawContent?.trim();
   if (!content) throw new Error("Пустой ответ модели");
   return content;
 }
