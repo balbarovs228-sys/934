@@ -161,30 +161,19 @@ export function nextLockedLevelRewards(level: number): LockedLevelReward[] {
 
 /** System forms reward choices from progress / mood proxies / goals */
 export function buildSystemOffers(state: AppState): RewardOffer[] {
-  const smoke = state.quests.find((q) => q.kind === "cigarettes");
   const sleepRatio = state.organism.sleepHours / state.organism.sleepTarget;
   const offers: RewardOffer[] = [];
 
-  if (smoke && smoke.value <= smoke.targetMax) {
-    offers.push({
-      id: "sys-smoke-ok",
-      title: sleepRatio < 0.85 ? "Ранний сон · без экрана" : "Дота · 60 минут",
-      detail:
-        sleepRatio < 0.85
-          ? "Сон просел — система предлагает восстановление вместо жёсткого дофамина."
-          : "Квест сигарет в лимите. Можно забрать игровой слот.",
-      source: "quest",
-      reason: `Сигареты ${smoke.value}/${smoke.targetMax} · сон ${state.organism.sleepHours}ч`,
-    });
-  } else if (smoke) {
-    offers.push({
-      id: "sys-smoke-fail",
-      title: "Короткий reset · 15 минут тишины",
-      detail: "Лимит сигарет пробит. Система даёт мягкий recovery, не наказание-стыд.",
-      source: "quest",
-      reason: `Сигареты ${smoke.value}/${smoke.targetMax} — выше цели`,
-    });
-  }
+  offers.push({
+    id: sleepRatio < 0.85 ? "sys-sleep" : "sys-play",
+    title: sleepRatio < 0.85 ? "Ранний сон · без экрана" : "Дота · 60 минут",
+    detail:
+      sleepRatio < 0.85
+        ? "Сон просел — система предлагает восстановление вместо жёсткого дофамина."
+        : "Сон в норме. Можно забрать игровой слот.",
+    source: "system",
+    reason: `Сон ${state.organism.sleepHours}ч`,
+  });
 
   if (state.exercises.pushups >= 30 || state.exercises.workoutsThisWeek >= 3) {
     offers.push({
@@ -227,8 +216,6 @@ export function xpFromDay(state: AppState): number {
   if (state.organism.sleepHours >= 7) xp += 15;
   else if (state.organism.sleepHours >= 6) xp += 8;
   if (state.shift.today.assembled > 0) xp += 10;
-  const smoke = state.quests.find((q) => q.kind === "cigarettes");
-  if (smoke && smoke.value <= smoke.targetMax) xp += 12;
   if (state.exercises.pushups >= 20) xp += 8;
   return xp;
 }

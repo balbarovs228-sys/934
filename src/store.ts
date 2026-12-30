@@ -45,7 +45,6 @@ interface LifeOsStore extends AppState {
   setTab: (tab: TabId) => void;
   setUiMode: (mode: UiMode) => void;
   claimXp: () => { ok: boolean; message: string };
-  bumpCigarettes: (delta: number) => void;
   setExercise: (field: "pushups" | "steps" | "workoutsThisWeek", value: number) => void;
   openExpenseSheet: () => void;
   openIncomeSheet: () => void;
@@ -161,31 +160,6 @@ export const useLifeOs = create<LifeOsStore>()(
         return { ok: true, message: `+${gain} XP` };
       },
 
-      bumpCigarettes: (delta) => {
-        set((s) => ({
-          quests: s.quests.map((q) => {
-            if (q.kind !== "cigarettes") return q;
-            const value = Math.max(0, q.value + delta);
-            const over = Math.max(0, value - q.targetMax);
-            const hp = Math.max(
-              0,
-              Math.min(q.hpMax, q.hpMax - over * 18 - (value === 0 ? -4 : 0)),
-            );
-            // stay in limit → heal a bit when decreasing
-            const healed =
-              value <= q.targetMax
-                ? Math.min(q.hpMax, q.hp + (delta < 0 ? 6 : 0))
-                : hp;
-            return {
-              ...q,
-              value,
-              hp: value <= q.targetMax ? healed : hp,
-            };
-          }),
-        }));
-        get().refreshOffers();
-      },
-
       setExercise: (field, value) => {
         set((s) => ({
           exercises: { ...s.exercises, [field]: Math.max(0, value) },
@@ -294,7 +268,15 @@ export const useLifeOs = create<LifeOsStore>()(
 
       refreshOffers: () => {
         const s = get();
-        set({ rewardOffers: buildSystemOffers(s) });
+        const quests = (s.quests ?? []).filter((q) => q.kind !== "cigarettes");
+        const jarvisLog = (s.jarvisLog ?? []).filter(
+          (m) => !/сигарет/i.test(m.text),
+        );
+        set({
+          quests,
+          jarvisLog,
+          rewardOffers: buildSystemOffers({ ...s, quests }),
+        });
       },
 
       askJarvis: async (text) => {
@@ -419,9 +401,7 @@ export const useLifeOs = create<LifeOsStore>()(
               workSummary: { ...s.organism.workSummary },
             },
             shift: { ...s.shift, updatedAt: new Date().toISOString() },
-            quests: s.quests.map((q) =>
-              q.kind === "cigarettes" ? { ...q, value: 0 } : q,
-            ),
+            quests: (s.quests ?? []).filter((q) => q.kind !== "cigarettes"),
           };
         });
       },
@@ -489,6 +469,12 @@ export const useLifeOs = create<LifeOsStore>()(
           incomes: Array.isArray(p.incomes) ? p.incomes : [],
           memory: Array.isArray(p.memory) ? p.memory : [],
           reminders: Array.isArray(p.reminders) ? p.reminders : [],
+          quests: (Array.isArray(p.quests) ? p.quests : []).filter(
+            (q) => q.kind !== "cigarettes",
+          ),
+          jarvisLog: (Array.isArray(p.jarvisLog) ? p.jarvisLog : []).filter(
+            (m) => !/сигарет/i.test(m.text),
+          ),
         };
       },
       partialize: (s) => {
@@ -496,7 +482,6 @@ export const useLifeOs = create<LifeOsStore>()(
           setTab,
           setUiMode,
           claimXp,
-          bumpCigarettes,
           setExercise,
           openExpenseSheet,
           openIncomeSheet,

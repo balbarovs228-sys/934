@@ -3,7 +3,6 @@ import { APP_TZ, nowDateLabel, nowTimeLabel } from "./dates";
 import { buildSystemOffers } from "./rewards";
 
 export function buildJarvisContext(state: AppState): string {
-  const smoke = state.quests.find((q) => q.kind === "cigarettes");
   const offers = buildSystemOffers(state)
     .filter((o) => !state.claimedRewardIds.includes(o.id))
     .map((o) => `- ${o.title} (${o.source}): ${o.reason}`)
@@ -18,9 +17,6 @@ export function buildJarvisContext(state: AppState): string {
     `Баланс: ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽ · приход: ${earned.toLocaleString("ru-RU")} ₽ · расход: ${spent.toLocaleString("ru-RU")} ₽`,
     `Смена sklad: заказы ${state.shift.today.orders}, собрано ${state.shift.today.assembled}, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽, просрочено ${state.shift.today.overdue}, sample=${state.shift.sample}`,
     `Последний синк sklad: ${state.skladLastSyncAt ?? "нет"}`,
-    smoke
-      ? `Квест сигарет: ${smoke.value}/${smoke.targetMax}, HP ${smoke.hp}/${smoke.hpMax}`
-      : "Квест сигарет: нет",
     `Спорт: отжимания ${state.exercises.pushups}, шаги ${state.exercises.steps}, тренировок/нед ${state.exercises.workoutsThisWeek}`,
     `Награды сейчас:\n${offers || "- нет"}`,
     `Пятничный бюджет: ${state.fridayBudgetRub} ₽ · claimedThisWeek=${state.fridayClaimedThisWeek}`,

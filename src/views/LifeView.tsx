@@ -7,12 +7,10 @@ export function LifeView() {
   const incomes = useLifeOs((s) => s.incomes ?? []);
   const planned = useLifeOs((s) => s.plannedExpenses);
   const balance = useLifeOs((s) => s.organism.balanceRub);
-  const quests = useLifeOs((s) => s.quests);
   const exercises = useLifeOs((s) => s.exercises);
   const recipes = useLifeOs((s) => s.recipes);
   const claimed = useLifeOs((s) => s.claimedRewardIds);
   const offers = useLifeOs((s) => s.rewardOffers);
-  const bumpCigarettes = useLifeOs((s) => s.bumpCigarettes);
   const setExercise = useLifeOs((s) => s.setExercise);
   const openExpenseSheet = useLifeOs((s) => s.openExpenseSheet);
   const openIncomeSheet = useLifeOs((s) => s.openIncomeSheet);
@@ -24,7 +22,6 @@ export function LifeView() {
 
   const [flash, setFlash] = useState<string | null>(null);
 
-  const smoke = quests.find((q) => q.kind === "cigarettes");
   const showFinance =
     uiMode === "default" || uiMode === "focus-finance" || uiMode === "focus-life";
   const showReward =
@@ -38,49 +35,9 @@ export function LifeView() {
   return (
     <div className="split">
       <div className="banner">
-        Игровой блок: HP квестов, награды, кошелёк. Быстрый расход — как
+        Игровой блок: награды за уровень, лут дня, кошелёк. Быстрый расход — как
         уведомление на телефоне.
       </div>
-
-      {smoke && (
-        <section className="panel play">
-          <div className="section-label">Квест · зависимость</div>
-          <h2>{smoke.title}</h2>
-          <p className="sub">{smoke.goal}</p>
-          <div className="hp-wrap">
-            <div className="hp-top">
-              <span>HP квеста</span>
-              <strong>
-                {smoke.hp} / {smoke.hpMax}
-              </strong>
-            </div>
-            <div className="hp-track">
-              <div
-                className="hp-fill"
-                style={{ width: `${(smoke.hp / smoke.hpMax) * 100}%` }}
-              />
-            </div>
-          </div>
-          <div className="counter">
-            <button
-              className="btn secondary"
-              onClick={() => bumpCigarettes(-1)}
-            >
-              −
-            </button>
-            <div className="n">{smoke.value}</div>
-            <button
-              className="btn danger-soft"
-              onClick={() => bumpCigarettes(1)}
-            >
-              +
-            </button>
-            <span className="sub" style={{ margin: 0 }}>
-              сигарет сегодня · лимит {smoke.targetMax}
-            </span>
-          </div>
-        </section>
-      )}
 
       {showReward && (
         <>

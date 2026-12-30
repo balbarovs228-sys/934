@@ -39,14 +39,10 @@ export function morningBrief(state: AppState): string {
   const sleepPct = Math.round(
     (state.organism.sleepHours / state.organism.sleepTarget) * 100,
   );
-  const smoke = state.quests.find((q) => q.kind === "cigarettes");
   return [
     `Jarvis на связи · ${nowTimeLabel()} (${APP_TZ}).`,
     `Сон ${state.organism.sleepHours} / ${state.organism.sleepTarget} ч (${sleepPct}%). Баланс ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽.`,
     `Смена: ${state.shift.today.orders} заказов · собрано ${state.shift.today.assembled} · выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽${state.shift.sample ? " · sample" : ""}.`,
-    smoke
-      ? `Квест сигарет: ${smoke.value} / ${smoke.targetMax} · HP ${smoke.hp}.`
-      : "",
     isFriday()
       ? "Пятница: бюджет 5 000 ₽ на себя доступен в Жизни."
       : "Награды собираю в блоке Жизнь по прогрессу.",
@@ -138,7 +134,7 @@ function detectUiFromQuestion(q: string): UiMode | undefined {
   if (/работ|смен|продаж|склад|sklad/.test(q)) return "focus-work";
   if (/наград|дот|пятниц|лут/.test(q)) return "focus-reward";
   if (/финанс|баланс|трат|расход|деньг/.test(q)) return "focus-finance";
-  if (/жизн|сигарет|квест|спорт|рецепт/.test(q)) return "focus-life";
+  if (/жизн|квест|спорт|рецепт/.test(q)) return "focus-life";
   if (/сброс|домой|обычн|интерфейс/.test(q)) return "default";
   return undefined;
 }
@@ -216,14 +212,9 @@ export function answerJarvisLocal(
     };
   }
   if (ui === "focus-life") {
-    const smoke = state.quests.find((qst) => qst.kind === "cigarettes");
     return {
       uiMode: ui,
-      reply: `Жизнь: игровой блок. ${
-        smoke
-          ? `Сигареты ${smoke.value}/${smoke.targetMax}, HP ${smoke.hp}/${smoke.hpMax}. `
-          : ""
-      }Спорт: ${state.exercises.pushups} отжиманий, ${state.exercises.steps} шагов.`,
+      reply: `Жизнь: игровой блок. Спорт: ${state.exercises.pushups} отжиманий, ${state.exercises.steps} шагов.`,
     };
   }
   if (ui === "default" && /сброс|домой|обычн|интерфейс/.test(q)) {
