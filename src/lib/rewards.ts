@@ -4,57 +4,14 @@ function isFriday(d = new Date()): boolean {
   return d.getDay() === 5;
 }
 
-const EVERY_LEVEL: { title: string; detail: string }[] = [
-  {
-    title: "Любимый напиток",
-    detail: "Маленький лут за уровень. Без отчёта и без чувства вины.",
-  },
-  {
-    title: "Игра · 30 минут",
-    detail: "Короткий игровой слот. Уровень закрыт — можно забрать.",
-  },
-  {
-    title: "Сериал · 1 серия",
-    detail: "Одна серия как разрешение, не как побег от дня.",
-  },
-  {
-    title: "Десерт без отчёта",
-    detail: "Сладкое или вкусное — награда за шаг уровня.",
-  },
-  {
-    title: "Прогулка в удовольствие",
-    detail: "20–30 минут на улице без задач.",
-  },
-];
+export const LEVEL_PAYOUT = {
+  1: 5_000,
+  5: 10_000,
+  10: 15_000,
+} as const;
 
-const EVERY_FIVE: { title: string; detail: string }[] = [
-  {
-    title: "Вечер свободы · 2 часа",
-    detail: "Два часа только на себя. Работа и быт подождут.",
-  },
-  {
-    title: "Покупка себе до 1 500 ₽",
-    detail: "Разрешение на вещь или еду в пределах 1 500 ₽.",
-  },
-  {
-    title: "Длинная сессия · игра / кино",
-    detail: "Большой слот отдыха за каждые 5 уровней.",
-  },
-];
-
-const EVERY_TEN: { title: string; detail: string }[] = [
-  {
-    title: "Крупный лут · до 3 000 ₽",
-    detail: "Серьёзная награда за десятку уровней. Можно потратить на себя.",
-  },
-  {
-    title: "День без плана",
-    detail: "Свободный день или вечер: без квестов, без отчёта.",
-  },
-];
-
-function pickCycle<T>(list: T[], index: number): T {
-  return list[((index % list.length) + list.length) % list.length];
+function rub(n: number) {
+  return `${n.toLocaleString("ru-RU")} ₽`;
 }
 
 /** Rewards unlocked by current level: every 1, every 5, every 10. */
@@ -63,33 +20,33 @@ export function buildLevelRewards(level: number): RewardOffer[] {
   const safe = Math.max(0, Math.floor(level));
 
   for (let n = 1; n <= safe; n++) {
-    const small = pickCycle(EVERY_LEVEL, n - 1);
     offers.push({
       id: `lvl-1-${n}`,
-      title: `Ур. ${n} · ${small.title}`,
-      detail: small.detail,
+      title: `Ур. ${n} · ${rub(LEVEL_PAYOUT[1])} на себя`,
+      detail: "Деньги за уровень. Можно потратить на себя.",
       source: "level",
+      payoutRub: LEVEL_PAYOUT[1],
       reason: "Награда за каждый уровень",
     });
 
     if (n % 5 === 0) {
-      const mid = pickCycle(EVERY_FIVE, n / 5 - 1);
       offers.push({
         id: `lvl-5-${n}`,
-        title: `Ур. ${n} · ${mid.title}`,
-        detail: mid.detail,
+        title: `Ур. ${n} · ${rub(LEVEL_PAYOUT[5])} на себя`,
+        detail: "Деньги за каждые 5 уровней. Можно потратить на себя.",
         source: "level",
+        payoutRub: LEVEL_PAYOUT[5],
         reason: "Награда за каждые 5 уровней",
       });
     }
 
     if (n % 10 === 0) {
-      const big = pickCycle(EVERY_TEN, n / 10 - 1);
       offers.push({
         id: `lvl-10-${n}`,
-        title: `Ур. ${n} · ${big.title}`,
-        detail: big.detail,
+        title: `Ур. ${n} · ${rub(LEVEL_PAYOUT[10])} на себя`,
+        detail: "Деньги за каждые 10 уровней. Можно потратить на себя.",
         source: "level",
+        payoutRub: LEVEL_PAYOUT[10],
         reason: "Награда за каждые 10 уровней",
       });
     }
@@ -111,15 +68,11 @@ export function nextLockedLevelRewards(level: number): LockedLevelReward[] {
   const next1 = safe + 1;
   const next5 = Math.ceil((safe + 1) / 5) * 5;
   const next10 = Math.ceil((safe + 1) / 10) * 10;
-  const small = pickCycle(EVERY_LEVEL, next1 - 1);
-  const mid = pickCycle(EVERY_FIVE, next5 / 5 - 1);
-  const big = pickCycle(EVERY_TEN, next10 / 10 - 1);
-
   const locked: LockedLevelReward[] = [
     {
       atLevel: next1,
       tier: 1,
-      title: `Ур. ${next1} · ${small.title}`,
+      title: `Ур. ${next1} · ${rub(LEVEL_PAYOUT[1])} на себя`,
       reason: "Откроется на следующем уровне",
     },
   ];
@@ -128,14 +81,14 @@ export function nextLockedLevelRewards(level: number): LockedLevelReward[] {
     locked.push({
       atLevel: next5,
       tier: 5,
-      title: `Ур. ${next5} · ${mid.title}`,
+      title: `Ур. ${next5} · ${rub(LEVEL_PAYOUT[5])} на себя`,
       reason: "Откроется на уровне, кратном 5",
     });
   } else {
     locked.push({
       atLevel: next5,
       tier: 5,
-      title: `Ур. ${next5} · ${mid.title}`,
+      title: `Ур. ${next5} · ${rub(LEVEL_PAYOUT[5])} на себя`,
       reason: "Вместе со следующим уровнем",
     });
   }
@@ -144,14 +97,14 @@ export function nextLockedLevelRewards(level: number): LockedLevelReward[] {
     locked.push({
       atLevel: next10,
       tier: 10,
-      title: `Ур. ${next10} · ${big.title}`,
+      title: `Ур. ${next10} · ${rub(LEVEL_PAYOUT[10])} на себя`,
       reason: "Откроется на уровне, кратном 10",
     });
   } else if (next10 === next5 || next10 === next1) {
     locked.push({
       atLevel: next10,
       tier: 10,
-      title: `Ур. ${next10} · ${big.title}`,
+      title: `Ур. ${next10} · ${rub(LEVEL_PAYOUT[10])} на себя`,
       reason: "Вместе со следующим рубежом",
     });
   }

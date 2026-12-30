@@ -239,6 +239,29 @@ export const useLifeOs = create<LifeOsStore>()(
           };
         }
         set({ claimedRewardIds: [...s.claimedRewardIds, id] });
+        if (offer.source === "level" && offer.payoutRub) {
+          const payout = offer.payoutRub;
+          set((st) => ({
+            organism: {
+              ...st.organism,
+              balanceRub: st.organism.balanceRub + payout,
+            },
+            incomes: [
+              {
+                id: `lvlpay-${Date.now()}`,
+                at: new Date().toISOString(),
+                title: offer.title,
+                amount: payout,
+                category: "другое",
+              },
+              ...(st.incomes ?? []),
+            ],
+          }));
+          return {
+            ok: true,
+            message: `Награда: +${payout.toLocaleString("ru-RU")} ₽ на себя`,
+          };
+        }
         if (offer.costRub) {
           set((st) => ({
             organism: {

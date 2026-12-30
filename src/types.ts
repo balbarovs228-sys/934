@@ -91,6 +91,8 @@ export interface RewardOffer {
   detail: string;
   source: "system" | "friday" | "quest" | "level";
   costRub?: number;
+  /** money added to balance when claimed, for personal spending */
+  payoutRub?: number;
   /** why system picked it */
   reason: string;
 }
