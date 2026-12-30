@@ -170,7 +170,8 @@ export function JarvisView() {
             </li>
           </ol>
           <p className="sub" style={{ marginTop: 8 }}>
-            Альтернатива: OpenAI — Base URL{" "}
+            Groq: Base URL <code>https://api.groq.com/openai/v1</code>, модель{" "}
+            <code>openai/gpt-oss-20b</code>. OpenAI: Base URL{" "}
             <code>https://api.openai.com/v1</code>, модель{" "}
             <code>gpt-4o-mini</code>.
           </p>
@@ -214,7 +215,7 @@ export function JarvisView() {
               <input
                 value={llm.model}
                 onChange={(e) => setLlm({ ...llm, model: e.target.value })}
-                placeholder="openai/gpt-4o-mini"
+                placeholder="openai/gpt-oss-20b"
               />
             </div>
           </div>
