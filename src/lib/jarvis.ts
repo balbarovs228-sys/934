@@ -204,7 +204,7 @@ export function answerJarvisLocal(
     return {
       uiMode: ui,
       action: "refresh_rewards",
-      reply: `Награды в Жизни. Сейчас: ${offers.join("; ") || "пусто — нужен прогресс"}. Пятница = 5 000 ₽ на себя.`,
+      reply: `Награды в Жизни. Сейчас: ${offers.join("; ") || "пусто — нужен прогресс"}. За уровень: каждый 1, каждые 5 и каждые 10. Пятница = 5 000 ₽ на себя.`,
     };
   }
   if (ui === "focus-finance") {

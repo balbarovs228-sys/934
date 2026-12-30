@@ -537,6 +537,11 @@ code {
   padding: 12px;
   background: rgba(40, 18, 10, 0.45);
 }
+.reward-card.locked {
+  opacity: 0.62;
+  border-style: dashed;
+  background: rgba(12, 16, 24, 0.45);
+}
 .reward-card .reason {
   margin-top: 8px;
   color: var(--muted);

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useLifeOs } from "../store";
+import { nextLockedLevelRewards } from "../lib/rewards";
 
 export function LifeView() {
   const expenses = useLifeOs((s) => s.expenses);
@@ -19,6 +20,7 @@ export function LifeView() {
   const expenseSum = expenses.reduce((s, e) => s + e.amount, 0);
   const claimReward = useLifeOs((s) => s.claimReward);
   const uiMode = useLifeOs((s) => s.uiMode);
+  const level = useLifeOs((s) => s.level);
 
   const [flash, setFlash] = useState<string | null>(null);
 
@@ -27,6 +29,11 @@ export function LifeView() {
     uiMode === "default" || uiMode === "focus-finance" || uiMode === "focus-life";
   const showReward =
     uiMode === "default" || uiMode === "focus-reward" || uiMode === "focus-life";
+  const levelOffers = offers.filter((o) => o.source === "level");
+  const dayOffers = offers.filter((o) => o.source !== "level");
+  const pendingLevel = levelOffers.filter((o) => !claimed.includes(o.id));
+  const takenLevel = levelOffers.length - pendingLevel.length;
+  const lockedLevel = nextLockedLevelRewards(level);
 
   return (
     <div className="split">
@@ -76,17 +83,23 @@ export function LifeView() {
       )}
 
       {showReward && (
-        <section className="panel play">
-          <div className="section-label">Награды · формирует система</div>
-          <h2>Выбери лут</h2>
-          <p className="sub">
-            Варианты из прогресса, цели и состояния. Пятница — отдельный бюджет
-            5 000 ₽.
-          </p>
-          <div className="list">
-            {offers.map((o) => {
-              const taken = claimed.includes(o.id);
-              return (
+        <>
+          <section className="panel play">
+            <div className="section-label">Награды · уровень {level}</div>
+            <h2>Лут за уровень</h2>
+            <p className="sub">
+              За каждый уровень, за каждые 5 и за каждые 10. Уже открытые можно
+              забрать сейчас.
+            </p>
+            <div className="list">
+              {pendingLevel.length === 0 && (
+                <p className="sub">
+                  {level < 1
+                    ? "Первая награда откроется на 1 уровне."
+                    : "Все открытые награды за уровень уже забраны."}
+                </p>
+              )}
+              {pendingLevel.map((o) => (
                 <div className="reward-card" key={o.id}>
                   <div style={{ fontWeight: 700 }}>{o.title}</div>
                   <div className="sub" style={{ marginBottom: 0 }}>
@@ -96,18 +109,65 @@ export function LifeView() {
                   <div className="btn-row">
                     <button
                       className="btn play"
-                      disabled={taken}
                       onClick={() => setFlash(claimReward(o.id).message)}
                     >
-                      {taken ? "Забрано" : "Забрать"}
+                      Забрать
                     </button>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-          {flash && <div className="flash">{flash}</div>}
-        </section>
+              ))}
+              {lockedLevel.map((o) => (
+                <div className="reward-card locked" key={`lock-${o.tier}-${o.atLevel}`}>
+                  <div style={{ fontWeight: 700 }}>{o.title}</div>
+                  <div className="reason">{o.reason}</div>
+                  <div className="btn-row">
+                    <button className="btn secondary" disabled>
+                      Закрыто · ур. {o.atLevel}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {takenLevel > 0 && (
+              <p className="sub" style={{ marginTop: 10 }}>
+                Уже забрано наград за уровень: {takenLevel}
+              </p>
+            )}
+            {flash && <div className="flash">{flash}</div>}
+          </section>
+
+          <section className="panel play">
+            <div className="section-label">Награды · формирует система</div>
+            <h2>Выбери лут</h2>
+            <p className="sub">
+              Варианты из прогресса, цели и состояния. Пятница — отдельный бюджет
+              5 000 ₽.
+            </p>
+            <div className="list">
+              {dayOffers.map((o) => {
+                const taken = claimed.includes(o.id);
+                return (
+                  <div className="reward-card" key={o.id}>
+                    <div style={{ fontWeight: 700 }}>{o.title}</div>
+                    <div className="sub" style={{ marginBottom: 0 }}>
+                      {o.detail}
+                    </div>
+                    <div className="reason">{o.reason}</div>
+                    <div className="btn-row">
+                      <button
+                        className="btn play"
+                        disabled={taken}
+                        onClick={() => setFlash(claimReward(o.id).message)}
+                      >
+                        {taken ? "Забрано" : "Забрать"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
       )}
 
       {showFinance && (

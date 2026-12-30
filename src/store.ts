@@ -145,11 +145,19 @@ export const useLifeOs = create<LifeOsStore>()(
         const gain = xpFromDay(s);
         const total = s.xp + gain;
         const levels = Math.floor(total / 100);
+        const nextLevel = s.level + levels;
         set({
           organism: { ...s.organism, xpClaimed: true },
           xp: total % 100,
-          level: s.level + levels,
+          level: nextLevel,
         });
+        get().refreshOffers();
+        if (levels > 0) {
+          return {
+            ok: true,
+            message: `+${gain} XP · уровень ${nextLevel}. Награды за уровень — в Жизни.`,
+          };
+        }
         return { ok: true, message: `+${gain} XP` };
       },
 

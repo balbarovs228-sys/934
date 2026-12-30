@@ -89,7 +89,7 @@ export interface RewardOffer {
   id: string;
   title: string;
   detail: string;
-  source: "system" | "friday" | "quest";
+  source: "system" | "friday" | "quest" | "level";
   costRub?: number;
   /** why system picked it */
   reason: string;
