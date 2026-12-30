@@ -70,6 +70,8 @@ interface LifeOsStore extends AppState {
   cancelReminder: (id: string) => void;
   tickReminders: () => void;
   resetDemo: () => void;
+  undoReset: () => boolean;
+  hasResetBackup: () => boolean;
 }
 
 function applyJarvisResult(
@@ -432,6 +434,32 @@ export const useLifeOs = create<LifeOsStore>()(
       },
 
       resetDemo: () => {
+        const s = get();
+        const backup = {
+          level: s.level,
+          xp: s.xp,
+          organism: s.organism,
+          shift: s.shift,
+          expenses: s.expenses,
+          incomes: s.incomes,
+          plannedExpenses: s.plannedExpenses,
+          quests: s.quests,
+          rewardOffers: s.rewardOffers,
+          claimedRewardIds: s.claimedRewardIds,
+          fridayBudgetRub: s.fridayBudgetRub,
+          fridayClaimedThisWeek: s.fridayClaimedThisWeek,
+          exercises: s.exercises,
+          recipes: s.recipes,
+          memory: s.memory,
+          reminders: s.reminders,
+          jarvisLog: s.jarvisLog,
+          uiMode: s.uiMode,
+          sampleData: s.sampleData,
+          skladLastSyncAt: s.skladLastSyncAt,
+          skladLastError: s.skladLastError,
+          playerName: s.playerName,
+        };
+        localStorage.setItem("life-os-v3-before-reset", JSON.stringify(backup));
         const fresh = {
           ...seedState,
           organism: { ...seedState.organism, date: todayKey(), balanceRub: 7_000 },
@@ -449,6 +477,27 @@ export const useLifeOs = create<LifeOsStore>()(
           rewardOffers: buildSystemOffers(fresh),
           jarvisLog: [],
         });
+      },
+
+      hasResetBackup: () => Boolean(localStorage.getItem("life-os-v3-before-reset")),
+
+      undoReset: () => {
+        const raw = localStorage.getItem("life-os-v3-before-reset");
+        if (!raw) return false;
+        try {
+          const backup = JSON.parse(raw) as Partial<AppState>;
+          set({
+            ...backup,
+            tab: "home",
+            expenseSheetOpen: false,
+            skladSyncing: false,
+            jarvisThinking: false,
+          });
+          localStorage.removeItem("life-os-v3-before-reset");
+          return true;
+        } catch {
+          return false;
+        }
       },
     }),
     {
@@ -490,6 +539,8 @@ export const useLifeOs = create<LifeOsStore>()(
           cancelReminder,
           tickReminders,
           resetDemo,
+          undoReset,
+          hasResetBackup,
           expenseSheetOpen,
           moneySheetKind,
           skladSyncing,

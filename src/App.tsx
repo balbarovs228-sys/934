@@ -28,6 +28,14 @@ export default function App() {
   const syncCalendar = useLifeOs((s) => s.syncCalendar);
   const tickReminders = useLifeOs((s) => s.tickReminders);
   const resetDemo = useLifeOs((s) => s.resetDemo);
+  const undoReset = useLifeOs((s) => s.undoReset);
+  const hasResetBackup = useLifeOs((s) => s.hasResetBackup);
+  const levelNow = useLifeOs((s) => s.level);
+  const [canUndoReset, setCanUndoReset] = useState(false);
+
+  useEffect(() => {
+    setCanUndoReset(hasResetBackup());
+  }, [hasResetBackup, levelNow]);
   const [clock, setClock] = useState(() => ({
     date: nowDateLabel(),
     time: nowTimeLabel(),
@@ -80,9 +88,32 @@ export default function App() {
       {tab === "jarvis" && <JarvisView />}
 
       <div className="btn-row">
-        <button className="btn secondary" onClick={resetDemo}>
+        <button
+          className="btn secondary"
+          onClick={() => {
+            if (
+              !window.confirm(
+                "Сбросить прогресс? Уровень, баланс, расходы и чат Jarvis обнулятся.",
+              )
+            ) {
+              return;
+            }
+            resetDemo();
+            setCanUndoReset(true);
+          }}
+        >
           Сбросить демо
         </button>
+        {canUndoReset && (
+          <button
+            className="btn secondary"
+            onClick={() => {
+              if (undoReset()) setCanUndoReset(false);
+            }}
+          >
+            Вернуть до сброса
+          </button>
+        )}
       </div>
 
       <nav className="nav" aria-label="Разделы">
