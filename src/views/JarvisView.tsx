@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLifeOs } from "../store";
 import {
   DEFAULT_JARVIS_LLM,
@@ -34,12 +34,20 @@ export function JarvisView() {
   const [tg, setTg] = useState<TelegramConfig>(DEFAULT_TELEGRAM);
   const [tgMsg, setTgMsg] = useState("");
   const [llmSaved, setLlmSaved] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     bootstrapJarvis();
     setLlm(loadJarvisLlmConfig());
     setTg(loadTelegramConfig());
   }, [bootstrapJarvis]);
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [jarvisLog, thinking]);
 
   const send = async (value: string) => {
     const v = value.trim();
@@ -62,7 +70,7 @@ export function JarvisView() {
           . Память, напоминания, смена экранов.
         </p>
 
-        <div className="jarvis-log">
+        <div className="jarvis-log" ref={logRef}>
           {jarvisLog.map((m, i) => (
             <div key={`${m.at}-${i}`} className={`bubble ${m.role}`}>
               <div className="who">{m.role === "jarvis" ? "Jarvis" : "You"}</div>
@@ -85,10 +93,22 @@ export function JarvisView() {
           }}
         >
           <input
+            ref={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="запомни… / напомни через 10 мин… / бриф"
             disabled={thinking}
+            enterKeyHint="send"
+            autoComplete="off"
+            autoCorrect="on"
+            onFocus={() => {
+              window.setTimeout(() => {
+                inputRef.current?.scrollIntoView({
+                  block: "nearest",
+                  behavior: "smooth",
+                });
+              }, 250);
+            }}
           />
           <button className="btn primary" type="submit" disabled={thinking}>
             Send
