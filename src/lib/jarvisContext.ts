@@ -13,7 +13,7 @@ export function buildJarvisContext(state: AppState): string {
 
   return [
     `Время: ${nowTimeLabel()} · ${nowDateLabel()} (${APP_TZ})`,
-    `Игрок: lvl ${state.level}, XP ${state.xp}/100, UI mode: ${state.uiMode}`,
+    `Игрок: lvl ${state.level}, XP ${state.xp}/100, UI mode: ${state.uiMode}. Награды за уровень: каждый 1, каждые 5, каждые 10.`,
     `Сон: ${state.organism.sleepHours}/${state.organism.sleepTarget} ч`,
     `Баланс: ${state.organism.balanceRub.toLocaleString("ru-RU")} ₽ · приход: ${earned.toLocaleString("ru-RU")} ₽ · расход: ${spent.toLocaleString("ru-RU")} ₽`,
     `Смена sklad: заказы ${state.shift.today.orders}, собрано ${state.shift.today.assembled}, выручка ${state.shift.today.revenue.toLocaleString("ru-RU")} ₽, просрочено ${state.shift.today.overdue}, sample=${state.shift.sample}`,
