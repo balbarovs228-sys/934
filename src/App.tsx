@@ -7,6 +7,7 @@ import { LifeView } from "./views/LifeView";
 import { JarvisView } from "./views/JarvisView";
 import { ExpenseSheet } from "./components/ExpenseSheet";
 import { nowDateLabel, nowTimeLabel } from "./lib/dates";
+import { clearHealthParams, readHealthParams } from "./lib/healthImport";
 import type { TabId } from "./types";
 
 const tabs: { id: TabId; label: string }[] = [
@@ -27,6 +28,7 @@ export default function App() {
   const refreshOffers = useLifeOs((s) => s.refreshOffers);
   const syncCalendar = useLifeOs((s) => s.syncCalendar);
   const tickReminders = useLifeOs((s) => s.tickReminders);
+  const applyHealthImport = useLifeOs((s) => s.applyHealthImport);
   const resetDemo = useLifeOs((s) => s.resetDemo);
   const undoReset = useLifeOs((s) => s.undoReset);
   const hasResetBackup = useLifeOs((s) => s.hasResetBackup);
@@ -42,6 +44,16 @@ export default function App() {
   }));
 
   useEffect(() => {
+    const pullHealth = () => {
+      const incoming = readHealthParams();
+      if (!incoming) return;
+      applyHealthImport(incoming);
+      clearHealthParams();
+      setTab("home");
+    };
+    if (useLifeOs.persist.hasHydrated()) pullHealth();
+    else useLifeOs.persist.onFinishHydration(pullHealth);
+
     syncCalendar();
     bootstrapJarvis();
     refreshOffers();
@@ -55,7 +67,7 @@ export default function App() {
       window.clearInterval(id);
       window.clearInterval(remId);
     };
-  }, [bootstrapJarvis, refreshOffers, syncCalendar, tickReminders]);
+  }, [applyHealthImport, bootstrapJarvis, refreshOffers, setTab, syncCalendar, tickReminders]);
 
   return (
     <div className={`shell mode-${uiMode}`}>

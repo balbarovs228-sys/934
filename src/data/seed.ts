@@ -21,6 +21,7 @@ export const seedState: AppState = {
       assembled: 0,
     },
     xpClaimed: false,
+    healthSyncedAt: null,
   },
   shift: {
     updatedAt: new Date().toISOString(),
