@@ -46,6 +46,7 @@ interface LifeOsStore extends AppState {
   setUiMode: (mode: UiMode) => void;
   claimXp: () => { ok: boolean; message: string };
   setExercise: (field: "pushups" | "steps" | "workoutsThisWeek", value: number) => void;
+  applyHealthImport: (input: { sleepHours?: number; steps?: number }) => string;
   openExpenseSheet: () => void;
   openIncomeSheet: () => void;
   closeExpenseSheet: () => void;
@@ -159,6 +160,32 @@ export const useLifeOs = create<LifeOsStore>()(
           exercises: { ...s.exercises, [field]: Math.max(0, value) },
         }));
         get().refreshOffers();
+      },
+
+      applyHealthImport: ({ sleepHours, steps }) => {
+        const parts: string[] = [];
+        set((s) => {
+          const organism = { ...s.organism };
+          const exercises = { ...s.exercises };
+          if (sleepHours != null && Number.isFinite(sleepHours)) {
+            organism.sleepHours = Math.max(0, sleepHours);
+            parts.push(`сон ${organism.sleepHours} ч`);
+          }
+          if (steps != null && Number.isFinite(steps)) {
+            exercises.steps = Math.max(0, Math.round(steps));
+            parts.push(`шаги ${exercises.steps}`);
+          }
+          organism.healthSyncedAt = new Date().toISOString();
+          return {
+            organism,
+            exercises,
+            sampleData: false,
+          };
+        });
+        get().refreshOffers();
+        return parts.length
+          ? `С часов: ${parts.join(" · ")}`
+          : "Нечего импортировать";
       },
 
       openExpenseSheet: () =>
@@ -415,8 +442,11 @@ export const useLifeOs = create<LifeOsStore>()(
               ...s.organism,
               date: today,
               xpClaimed: false,
+              sleepHours: 0,
+              healthSyncedAt: null,
               workSummary: { ...s.organism.workSummary },
             },
+            exercises: { ...s.exercises, steps: 0 },
             shift: { ...s.shift, updatedAt: new Date().toISOString() },
             quests: (s.quests ?? []).filter((q) => q.kind !== "cigarettes"),
           };
@@ -547,6 +577,7 @@ export const useLifeOs = create<LifeOsStore>()(
           setUiMode,
           claimXp,
           setExercise,
+          applyHealthImport,
           openExpenseSheet,
           openIncomeSheet,
           closeExpenseSheet,
