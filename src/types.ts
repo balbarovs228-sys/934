@@ -57,6 +57,8 @@ export interface OrganismSnapshot {
   xpClaimed: boolean;
   /** last time sleep/steps arrived from Apple Health / Shortcut */
   healthSyncedAt?: string | null;
+  /** what the last Shortcut import actually delivered */
+  healthImportNote?: string | null;
 }
 
 export interface ShiftAnalytics {
