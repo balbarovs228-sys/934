@@ -27,6 +27,7 @@ import {
   loadSkladConfig,
   type SkladSyncConfig,
 } from "./lib/skladClient";
+import { healthImportNote } from "./lib/healthImport";
 import {
   addReminder,
   dueReminders,
@@ -46,7 +47,12 @@ interface LifeOsStore extends AppState {
   setUiMode: (mode: UiMode) => void;
   claimXp: () => { ok: boolean; message: string };
   setExercise: (field: "pushups" | "steps" | "workoutsThisWeek", value: number) => void;
-  applyHealthImport: (input: { sleepHours?: number; steps?: number }) => string;
+  applyHealthImport: (input: {
+    sleepHours?: number;
+    steps?: number;
+    sleepMissing?: boolean;
+    stepsMissing?: boolean;
+  }) => string;
   openExpenseSheet: () => void;
   openIncomeSheet: () => void;
   closeExpenseSheet: () => void;
@@ -165,20 +171,19 @@ export const useLifeOs = create<LifeOsStore>()(
         get().refreshOffers();
       },
 
-      applyHealthImport: ({ sleepHours, steps }) => {
-        const parts: string[] = [];
+      applyHealthImport: (input) => {
+        const note = healthImportNote(input);
         set((s) => {
           const organism = { ...s.organism };
           const exercises = { ...s.exercises };
-          if (sleepHours != null && Number.isFinite(sleepHours)) {
-            organism.sleepHours = Math.max(0, sleepHours);
-            parts.push(`сон ${organism.sleepHours} ч`);
+          if (input.sleepHours != null && Number.isFinite(input.sleepHours)) {
+            organism.sleepHours = Math.max(0, input.sleepHours);
           }
-          if (steps != null && Number.isFinite(steps)) {
-            exercises.steps = Math.max(0, Math.round(steps));
-            parts.push(`шаги ${exercises.steps}`);
+          if (input.steps != null && Number.isFinite(input.steps)) {
+            exercises.steps = Math.max(0, Math.round(input.steps));
           }
           organism.healthSyncedAt = new Date().toISOString();
+          organism.healthImportNote = note;
           return {
             organism,
             exercises,
@@ -186,9 +191,7 @@ export const useLifeOs = create<LifeOsStore>()(
           };
         });
         get().refreshOffers();
-        return parts.length
-          ? `С часов: ${parts.join(" · ")}`
-          : "Нечего импортировать";
+        return note;
       },
 
       openExpenseSheet: () =>
@@ -447,6 +450,7 @@ export const useLifeOs = create<LifeOsStore>()(
               xpClaimed: false,
               sleepHours: 0,
               healthSyncedAt: null,
+              healthImportNote: null,
               workSummary: { ...s.organism.workSummary },
             },
             exercises: { ...s.exercises, steps: 0 },
