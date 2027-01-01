@@ -29,6 +29,8 @@ export default function App() {
   const syncCalendar = useLifeOs((s) => s.syncCalendar);
   const tickReminders = useLifeOs((s) => s.tickReminders);
   const applyHealthImport = useLifeOs((s) => s.applyHealthImport);
+  const restoreLevelFourRewards = useLifeOs((s) => s.restoreLevelFourRewards);
+  const restoreNote = useLifeOs((s) => s.restoreNote);
   const resetDemo = useLifeOs((s) => s.resetDemo);
   const undoReset = useLifeOs((s) => s.undoReset);
   const hasResetBackup = useLifeOs((s) => s.hasResetBackup);
@@ -45,6 +47,7 @@ export default function App() {
 
   useEffect(() => {
     const pullHealth = () => {
+      restoreLevelFourRewards();
       const incoming = readHealthParams();
       if (!incoming) return;
       applyHealthImport(incoming);
@@ -67,7 +70,7 @@ export default function App() {
       window.clearInterval(id);
       window.clearInterval(remId);
     };
-  }, [applyHealthImport, bootstrapJarvis, refreshOffers, setTab, syncCalendar, tickReminders]);
+  }, [applyHealthImport, bootstrapJarvis, refreshOffers, restoreLevelFourRewards, setTab, syncCalendar, tickReminders]);
 
   return (
     <div className={`shell mode-${uiMode}`}>
@@ -93,6 +96,8 @@ export default function App() {
           <span className="pill status-ui">UI · {uiMode}</span>
         </div>
       </header>
+
+      {restoreNote && <div className="banner">{restoreNote}</div>}
 
       {tab === "home" && <HomeView />}
       {tab === "work" && <WorkView />}

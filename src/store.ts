@@ -20,7 +20,7 @@ import {
   type JarvisResult,
 } from "./lib/jarvis";
 import { askJarvisLlm, loadJarvisLlmConfig } from "./lib/jarvisLlm";
-import { buildSystemOffers, xpFromDay } from "./lib/rewards";
+import { buildLevelRewards, buildSystemOffers, xpFromDay } from "./lib/rewards";
 import { todayKey } from "./lib/dates";
 import {
   fetchSkladAnalytics,
@@ -73,6 +73,8 @@ interface LifeOsStore extends AppState {
   resetDemo: () => void;
   undoReset: () => boolean;
   hasResetBackup: () => boolean;
+  restoreNote: string | null;
+  restoreLevelFourRewards: () => void;
 }
 
 function applyJarvisResult(
@@ -127,6 +129,7 @@ export const useLifeOs = create<LifeOsStore>()(
       moneySheetKind: "expense",
       skladSyncing: false,
       jarvisThinking: false,
+      restoreNote: null,
 
       setTab: (tab) => set({ tab }),
       setUiMode: (uiMode) => set({ uiMode }),
@@ -534,6 +537,50 @@ export const useLifeOs = create<LifeOsStore>()(
 
       hasResetBackup: () => Boolean(localStorage.getItem("life-os-v3-before-reset")),
 
+      restoreLevelFourRewards: () => {
+        const flag = "life-os-level4-rewards";
+        if (localStorage.getItem(flag)) return;
+
+        const s = get();
+        const offers = buildLevelRewards(4).filter((offer) =>
+          offer.id.startsWith("lvl-1-"),
+        );
+        const claimed = [...s.claimedRewardIds];
+        const incomes = [...(s.incomes ?? [])];
+        let balance = s.organism.balanceRub;
+        let paid = 0;
+        let added = 0;
+
+        for (const offer of offers) {
+          if (claimed.includes(offer.id) || !offer.payoutRub) continue;
+          claimed.push(offer.id);
+          balance += offer.payoutRub;
+          paid += offer.payoutRub;
+          added += 1;
+          incomes.unshift({
+            id: `lvlpay-${offer.id}`,
+            at: new Date().toISOString(),
+            title: offer.title,
+            amount: offer.payoutRub,
+            category: "другое",
+          });
+        }
+
+        const nextLevel = Math.max(s.level, 4);
+        set({
+          level: nextLevel,
+          claimedRewardIds: claimed,
+          incomes,
+          organism: { ...s.organism, balanceRub: balance },
+          restoreNote:
+            added > 0
+              ? `Восстановлен ${nextLevel} уровень. Добавлено наград: ${added} · +${paid.toLocaleString("ru-RU")} ₽ на баланс.`
+              : `Восстановлен ${nextLevel} уровень. Награды за 1–4 уровень уже были забраны.`,
+        });
+        get().refreshOffers();
+        localStorage.setItem(flag, "1");
+      },
+
       undoReset: () => {
         const raw = localStorage.getItem("life-os-v3-before-reset");
         if (!raw) return false;
@@ -599,6 +646,8 @@ export const useLifeOs = create<LifeOsStore>()(
           moneySheetKind,
           skladSyncing,
           jarvisThinking,
+          restoreNote,
+          restoreLevelFourRewards,
           ...rest
         } = s;
         return rest;
